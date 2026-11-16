@@ -51,10 +51,11 @@ The v0.2 port starts from the template, and Pix 0.1's features come back one sli
 
 ## Waiting on the stack
 
-- [ ] **Sound files, the rest.** They are listed and play, with Space, the arrows and the volume. Waiting on the
-      stack: a seek track and the time, which want `Track.duration()` (FN-42; vexelray-codec's TODO, *A track's
-      length*). Not waiting: a sound's filmstrip cell is empty, where an icon or its cover (tags, also not in `Track`
-      yet) would say what it is; and a sound gone to its end stays there until Space.
+- [ ] **Sound files, the rest.** They are listed and play, with Space, the arrows, the volume and the seek track.
+      Waiting on the stack: the seek track on Linux, whose ffmpeg-wrapper natives predate the length (vexelray-codec's
+      TODO, *A track's length on Linux*); a cover in the stage and the filmstrip, which wants tags in `Track`. Not
+      waiting: a sound's filmstrip cell is empty where an icon would say what it is; the time in words; and a sound gone
+      to its end stays there until Space.
 
 - [ ] **Recording from the camera** (`vexelray-codec-record`, still in `pix-gui`'s pom from 0.1's).
 - [ ] **Corners** in the Trace panel, fit sharp or as traced: the tracer has no corner fitting (FN-22). A prototype,

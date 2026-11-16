@@ -516,9 +516,13 @@ the hold a way to be overridden for a script.
 
 *The open, resolved upstream 2026-11-15* (vexelray-codec, the first of the two below): `Sounds.cue` returns a `Track` at
 once and opens it on a thread of its own, keeping what is asked of it meanwhile, and `Sounds.probe` says what a file
-is as values a job can send. Rasterware's read probes, and the view cues the track of the sound shown. *The length is
-still open*: it wants a function in ffmpeg-wrapper's shim, rebuilt on both platforms (vexelray-codec's TODO, *A
-track's length*).
+is as values a job can send. Rasterware's read probes, and the view cues the track of the sound shown. *The length,
+resolved upstream the same day*: ffmpeg-wrapper's `ffw_audio_duration_us` and `Audio.durationMicros`, and
+`Track.duration()`. Windows' natives have it; Linux's do not until its next decoding build, and the lookup is optional,
+so there the length is -1 and no seek track shows. One gap remains, and it is the framework's: the asked half cannot
+read a track's time as it reads a feed's, so the view reads it on a `Timer` tick and hands it over as an anchor the
+playhead runs on from. A `Feed`-like clock handle a track could expose (its time and whether it runs, readable in a
+`@Draw`) would make a sound's playhead exactly what is heard, as a video's is.
 
 Wanted (2026-11-15): an audio file in the folder plays like a video's sound, with Space, the seek track, ↑ ↓ and M.
 vexelray-codec-audio's `Sounds.open` gives a `Track`, and says to run it in a `@Job` because it blocks: it reads the

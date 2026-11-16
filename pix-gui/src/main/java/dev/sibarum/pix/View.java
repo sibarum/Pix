@@ -47,6 +47,7 @@ import dev.vexelray.framework.api.Draw;
 import dev.vexelray.framework.api.Subscribe;
 import dev.vexelray.framework.core.CloseRequested;
 import dev.vexelray.framework.core.ThemeShifted;
+import dev.vexelray.framework.core.Timer;
 import dev.vexelray.framework.core.WindowCommand;
 import dev.vexelray.framework.core.WindowFullScreen;
 import dev.vexelray.gui.core.Drawn;
@@ -71,10 +72,12 @@ import dev.vexelray.gui.widget.ColorPicker;
 import dev.vexelray.gui.widget.Segment;
 import dev.vexelray.gui.widget.Slider;
 import sibarum.atchung.Sender;
+import sibarum.atchung.Topic;
 import sibarum.tactroller.api.Key;
 import sibarum.tactroller.api.Modifier;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -153,9 +156,32 @@ final class View {
      * playhead, moved {@code range} px across the seek track over a pass. Its player keeps the feed's time, so this holds
      * no clock. {@code poster} is the still of its first frame and {@code frames} the node its feed is drawn on, over it:
      * the poster is shown until the player has handed a frame over, then the frames alone.
+     *
+     * <p>A sound file has no feed ({@code feed}, {@code poster} and {@code frames} null), and its track's time is not
+     * the asked half's to read, so the view reads it a few times a second ({@link SoundTick}) and hands it over as where
+     * it was ({@code atMillis}), when ({@code atNanos}, by {@code System.nanoTime}) and whether it was running: the
+     * asked half moves the playhead on from there, and the next reading corrects it. {@code passMillis} is then its
+     * length.
      */
-    record Playing(Feed feed, long passMillis, Node head, float range, Node poster, Node frames) {
+    record Playing(Feed feed, long passMillis, Node head, float range, Node poster, Node frames, long atMillis,
+                   long atNanos, boolean running) {
+
+        /** A picture that plays, kept in time by its feed. */
+        Playing(Feed feed, long passMillis, Node head, float range, Node poster, Node frames) {
+            this(feed, passMillis, head, range, poster, frames, 0L, 0L, false);
+        }
     }
+
+    /**
+     * While a sound file is shown, a few times a second: its track's time read again, the seek track shown once its
+     * length is known. A message rather than a clock's callback, so nothing of Rasterware's runs off its lane.
+     */
+    record SoundTick() {
+        static final Topic<SoundTick> TOPIC = Topic.edge(SoundTick.class);
+    }
+
+    /** How often a sound file's time is read again: its playhead runs on by the frame's clock between. */
+    private static final Duration SOUND_TICK = Duration.ofMillis(250);
 
     /**
      * A drawing's layers, one node each, back first: {@code count} of them drawn at the picture's zoom and offset, each
@@ -264,6 +290,16 @@ final class View {
     /** Playing the sound file shown, cued when it was shown; null otherwise. Closed when it stops being shown. */
     private Track track;
     /**
+     * Its length, -1 until its file is open and says; where its time was last read, when, and whether it was running
+     * ({@link Playing}); and the ticks that read it again while it is shown.
+     */
+    private long heardLength = -1;
+    private long heardAt;
+    private long heardNanos;
+    private boolean heardRunning;
+    private final Timer timer;
+    private Timer.Scheduled ticking;
+    /**
      * How loud a video is heard, 0 to 1, and whether it is muted: carried from one video to the next, as 0.1's were.
      * Not kept between runs until Rasterware has settings. And whether the one playing has sound, which shows them.
      */
@@ -315,7 +351,8 @@ final class View {
          Sender<ConvertKey> convertKey, Sender<Convert> convertOut, Sender<LayersKey> layersKey,
          Sender<SaveRoles> saveRolesOut, Sender<DetailsKey> detailsKey, Sender<PlayKey> playKey,
          Sender<LensKey> lensKey, Sender<FrameKey> frameKey, Sender<ArrowKey> arrowKey, Sender<VolumeKey> volumeKey,
-         Sender<MuteKey> muteKey) {
+         Sender<MuteKey> muteKey, Timer timer) {
+        this.timer = timer;
         this.saveRolesOut = saveRolesOut;
         this.convertOut = convertOut;
         this.gui = gui;
@@ -1405,6 +1442,9 @@ final class View {
         if (p == null) {
             return Frame.NEVER;
         }
+        if (p.feed() == null) {
+            return drawHeard(p, frame, out);
+        }
         Feed feed = p.feed();
         int slot = feed.due(frame);
         if (slot >= 0) {
@@ -1418,6 +1458,22 @@ final class View {
         out.opacity(p.frames(), landed ? 1f : 0f);
         out.offset(p.head(), Player.positionOf(feed, frame, p.passMillis()) * p.range(), 0f);
         return feed.next(frame);
+    }
+
+    /**
+     * A sound file's playhead, run on from where its time was last read by the frame's clock while it was running, to
+     * its end at most; due again when it has moved a pixel, or never while it stands.
+     */
+    private static long drawHeard(Playing p, Frame frame, Drawn out) {
+        long length = Math.max(1L, p.passMillis());
+        long ran = p.running() ? Math.max(0L, frame.monoNanos() - p.atNanos()) / 1_000_000L : 0L;
+        long at = Math.clamp(p.atMillis() + ran, 0L, length);
+        out.offset(p.head(), (float) at / length * p.range(), 0f);
+        if (!p.running() || at >= length || !(p.range() > 0f)) {
+            return Frame.NEVER;
+        }
+        long pixelNanos = Math.max(1L, (long) (length * 1_000_000.0 / p.range()));
+        return frame.presentNanos() + pixelNanos;
     }
 
     /** The trace at the picture's zoom and offset, moved left as {@link Compare} says, and the line on the split. */
@@ -1538,6 +1594,9 @@ final class View {
         if (track != null) {
             track.close();
             track = null;
+            ticking.cancel();
+            ticking = null;
+            heardLength = -1;
         }
         aimed = -1;
         if (player != null) {
@@ -1565,6 +1624,7 @@ final class View {
             track = Sounds.cue(p.path());
             track.volume(muted ? 0f : volume);
             track.play();
+            ticking = timer.every(SOUND_TICK, SoundTick.TOPIC, new SoundTick());
         }
         sounding = track != null || player != null && p.plays().get().sound();
         ui.seek().visible(player != null);
@@ -1608,8 +1668,45 @@ final class View {
         ui.volume(volume, muted);
     }
 
-    /** What the asked half draws of the picture playing, or null: its feed, its length and the playhead's room. */
+    /**
+     * A sound file's time read again ({@link #rehear}), and, once its file is open, a file that never opened said in the
+     * stage's note.
+     */
+    @Subscribe
+    public void soundTick(SoundTick t) {
+        if (track == null) {
+            return;
+        }
+        if (!track.failure().isEmpty()) {
+            ui.note(shown.identity() + Ui.DOT + track.failure());
+        }
+        rehear();
+    }
+
+    /**
+     * Where the sound file playing is, read now, handed to the asked half to run on from; and its seek track shown
+     * once its length is known. After every key that moves or stops it too, so the playhead answers at once rather
+     * than at the next tick.
+     */
+    private void rehear() {
+        if (track == null) {
+            return;
+        }
+        heardLength = track.duration();
+        heardAt = track.position();
+        heardNanos = System.nanoTime();
+        heardRunning = track.playing() && track.opened() && !track.ended();
+        ui.seek().visible(heardLength > 0);
+        state = new Drawing(state.picture(), state.leaving(), state.lens(), state.toss(), state.faded(), state.fade(),
+                state.cells(), state.glide(), state.shades(), state.compare(), state.peel(), playing());
+    }
+
+    /** What the asked half draws of the picture or sound playing, or null: its feed or its time, its length and the playhead's room. */
     private Playing playing() {
+        if (track != null && heardLength > 0) {
+            return new Playing(null, heardLength, ui.head(), Math.max(0f, seekW - headW), null, null, heardAt,
+                    heardNanos, heardRunning);
+        }
         if (player == null) {
             return null;
         }
@@ -1628,11 +1725,19 @@ final class View {
 
     /** A click on the seek track at client x {@code x}: the picture playing goes there. */
     private void seekAt(float x) {
-        if (player == null || !(seekW > 0f)) {
+        if (!(seekW > 0f)) {
+            return;
+        }
+        float through = Math.clamp((x - seekX) / seekW, 0f, 1f);
+        if (track != null && heardLength > 0) {
+            track.seek(Math.round(through * heardLength));
+            rehear();
+            return;
+        }
+        if (player == null) {
             return;
         }
         aimed = -1;
-        float through = Math.clamp((x - seekX) / seekW, 0f, 1f);
         player.seek(Math.round(through * player.duration()));
     }
 
@@ -1650,6 +1755,7 @@ final class View {
             } else {
                 track.play();
             }
+            rehear();
         }
     }
 
@@ -1707,10 +1813,12 @@ final class View {
     /**
      * The sound file playing sent {@code ms} on from where it is, or back, not before its start. A track's position is
      * where a seek sent it as soon as it is asked, so a second key goes on from there, as {@link #skip} has to arrange.
-     * Its length is not known (FN-42), so a hop past its end ends it.
+     * Not past its end, once its length is known.
      */
     private void hop(long ms) {
-        track.seek(Math.max(0L, track.position() + ms));
+        long to = Math.max(0L, track.position() + ms);
+        track.seek(heardLength > 0 ? Math.min(to, heardLength) : to);
+        rehear();
     }
 
     /** Where {@code p} sits on the stage: whole, at its aspect; never larger than its pixels, unless it is a video. */
