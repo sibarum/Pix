@@ -55,6 +55,13 @@
             <artifactId>vexelray-codec-video</artifactId>
             <version>${vexelray-codec.version}</version>
         </dependency>
+        <!-- Sound files: what one is on a job (Sounds.probe), and its Track cued and played by the view (FFmpeg, the
+             same Audio a video's sound plays through). -->
+        <dependency>
+            <groupId>dev.vexelray.codec</groupId>
+            <artifactId>vexelray-codec-audio</artifactId>
+            <version>${vexelray-codec.version}</version>
+        </dependency>
         <!-- Convert's Video: a picture that plays written as AV1 in WebM (Recording, ffmpeg-wrapper-record), on a job.
              The same encoder -gui's title bar records the window with. -->
         <dependency>

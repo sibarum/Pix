@@ -28,12 +28,12 @@ class FilesTest {
 
     @Test
     void aFolderListsItsPicturesInOrderAndNothingElse() throws IOException {
-        for (String n : List.of("b10.png", "b9.jpg", "notes.txt", "a.gif")) {
+        for (String n : List.of("b10.png", "b9.jpg", "notes.txt", "a.gif", "b2.mp3", "c.flac")) {
             Files.writeString(dir.resolve(n), "x");
         }
         Files.createDirectory(dir.resolve("c.png"));
         List<String> listed = ListPictures.pictures(dir).stream().map(p -> p.getFileName().toString()).toList();
-        assertEquals(List.of("a.gif", "b9.jpg", "b10.png"), listed);
+        assertEquals(List.of("a.gif", "b2.mp3", "b9.jpg", "b10.png", "c.flac"), listed, "sound files among them");
     }
 
     @Test

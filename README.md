@@ -99,6 +99,14 @@ and **↓** turn it up and down 5% (up unmutes it), and dragging the slider unmu
 one video to the next, though not yet between runs. Each is in the key bindings (*A frame on*, *Next picture, or a video
 5 s on*, *A video louder*, *Mute, or unmute*, ...).
 
+**Sound files are in the folder too** (MP3, FLAC, WAV, Ogg, Opus, M4A and the rest FFmpeg decodes), stepped through
+with the pictures. One plays as it is shown, and stops when another is; the stage says what it is (*MP3 sound · stereo
+· 44.1 kHz*), and the bar has Mute and the volume as for a video. **Space** pauses it or plays on, again from the start
+once it has ended; **←** and **→** go 5 s back and on, and **Shift** with **,** and **.** a second, paused. There is no
+seek track for one yet: a sound does not say how long it is (FN-42). The read only asks what the file is, opening it
+with no device, so the neighbours read ahead hold nothing open; the view cues the track (`Sounds.cue`), which opens on
+a thread of its own.
+
 ### The tools
 
 Each opens a panel, at the stage's right or, for Convert, just above the badge; one at a time. Each was proposed in its own document before its messages were

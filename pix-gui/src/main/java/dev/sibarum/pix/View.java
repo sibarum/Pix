@@ -39,6 +39,8 @@ import dev.sibarum.pix.core.Messages.Traced;
 import dev.sibarum.pix.core.Messages.Tracing;
 import dev.vexelray.codec.image.Motion;
 import dev.vexelray.codec.image.Stamp;
+import dev.vexelray.codec.audio.Sounds;
+import dev.vexelray.codec.audio.Track;
 import dev.vexelray.codec.image.gui.Player;
 import dev.vexelray.codec.video.Footage;
 import dev.vexelray.framework.api.Draw;
@@ -259,6 +261,8 @@ final class View {
 
     /** Playing the picture shown into its feed, when it is one that plays; null otherwise. */
     private Player player;
+    /** Playing the sound file shown, cued when it was shown; null otherwise. Closed when it stops being shown. */
+    private Track track;
     /**
      * How loud a video is heard, 0 to 1, and whether it is muted: carried from one video to the next, as 0.1's were.
      * Not kept between runs until Rasterware has settings. And whether the one playing has sound, which shows them.
@@ -1519,12 +1523,21 @@ final class View {
      * Play {@code p} if it is a picture that plays, and stop whatever played before: one picture plays at a time, the one
      * shown. The player makes its frames, the first too, on its own thread into the empty device feed the job made (a video's
      * with its sound, through the codec's {@code Footage}), so this returns at once; the frame due is the asked half's
-     * to show ({@link #draw}). The seek track is up while one plays. Null stops the one playing.
+     * to show ({@link #draw}). The seek track is up while one plays. A sound file is cued and played the same way, with
+     * nothing to see: its track opens on a thread of its own ({@code Sounds.cue}), and nothing here waits for it. Null
+     * stops the one playing.
      */
     private void play(Pictured p) {
         Feed feed = p == null ? null : p.feed().orElse(null);
         if (player != null && player.feed() == feed) {
             return;
+        }
+        if (track != null && p != null && p.sound() && track.file().equals(p.path())) {
+            return;
+        }
+        if (track != null) {
+            track.close();
+            track = null;
         }
         aimed = -1;
         if (player != null) {
@@ -1548,7 +1561,12 @@ final class View {
             player.volume(volume);
             player.muted(muted);
         }
-        sounding = player != null && p.plays().get().sound();
+        if (p != null && p.sound()) {
+            track = Sounds.cue(p.path());
+            track.volume(muted ? 0f : volume);
+            track.play();
+        }
+        sounding = track != null || player != null && p.plays().get().sound();
         ui.seek().visible(player != null);
         ui.sound(sounding);
         ui.volume(volume, muted);
@@ -1573,12 +1591,20 @@ final class View {
         }
     }
 
-    /** The video playing heard at {@code level} or muted, and the bar showing it; the next video plays so too. */
+    /**
+     * The video or sound file playing heard at {@code level} or muted, and the bar showing it; the next plays so too. A
+     * track has no mute of its own, so muted it is heard at nothing, and its time runs on all the same.
+     */
     private void heard(float level, boolean mute) {
         volume = Math.clamp(level, 0f, 1f);
         muted = mute;
-        player.volume(volume);
-        player.muted(muted);
+        if (player != null) {
+            player.volume(volume);
+            player.muted(muted);
+        }
+        if (track != null) {
+            track.volume(muted ? 0f : volume);
+        }
         ui.volume(volume, muted);
     }
 
@@ -1610,11 +1636,20 @@ final class View {
         player.seek(Math.round(through * player.duration()));
     }
 
-    /** Space: the picture playing paused, or played on. */
+    /** Space: the picture or sound file playing paused, or played on; a sound heard to its end, played again from the start. */
     @Subscribe
     public void playKey(PlayKey k) {
         if (player != null) {
             player.toggle();
+        } else if (track != null) {
+            if (track.opened() && track.ended()) {
+                track.seek(0);
+                track.play();
+            } else if (track.playing()) {
+                track.pause();
+            } else {
+                track.play();
+            }
         }
     }
 
@@ -1624,6 +1659,11 @@ final class View {
      */
     @Subscribe
     public void frameKey(FrameKey k) {
+        if (track != null && k.seconds()) {
+            track.pause();
+            hop(k.direction() * SECOND_MS);
+            return;
+        }
         if (player == null) {
             return;
         }
@@ -1636,11 +1676,16 @@ final class View {
         }
     }
 
-    /** ← and →: a video shown 5 s back or on, playing as it was; anything else, the previous or next picture. */
+    /**
+     * ← and →: a video or a sound file shown 5 s back or on, playing as it was; anything else, the previous or next
+     * picture.
+     */
     @Subscribe
     public void arrowKey(ArrowKey k) {
         if (player != null && player.motion().source() != Motion.ANIMATION) {
             skip(k.direction() * SKIP_MS);
+        } else if (track != null) {
+            hop(k.direction() * SKIP_MS);
         } else {
             step.send(new Step(k.direction()));
         }
@@ -1657,6 +1702,15 @@ final class View {
         aimed = Math.clamp(from + ms, 0L, player.duration());
         aimedNanos = now;
         player.seek(aimed);
+    }
+
+    /**
+     * The sound file playing sent {@code ms} on from where it is, or back, not before its start. A track's position is
+     * where a seek sent it as soon as it is asked, so a second key goes on from there, as {@link #skip} has to arrange.
+     * Its length is not known (FN-42), so a hop past its end ends it.
+     */
+    private void hop(long ms) {
+        track.seek(Math.max(0L, track.position() + ms));
     }
 
     /** Where {@code p} sits on the stage: whole, at its aspect; never larger than its pixels, unless it is a video. */

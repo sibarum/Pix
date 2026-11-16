@@ -4,6 +4,8 @@ import dev.sibarum.pix.core.Messages.Pictured;
 import dev.sibarum.pix.core.Messages.Plays;
 import dev.sibarum.pix.core.Messages.Read;
 import dev.sibarum.pix.core.Messages.Thumb;
+import dev.vexelray.codec.audio.Sounded;
+import dev.vexelray.codec.audio.Sounds;
 import dev.vexelray.codec.image.Decoded;
 import dev.vexelray.codec.image.Motion;
 import dev.vexelray.codec.image.Picture;
@@ -20,6 +22,7 @@ import dev.vexelray.vulkan.present.MipChain;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -59,6 +62,9 @@ public final class ReadPicture {
     public Pictured run(Read r) {
         if (Videos.named(r.path())) {
             return video(r.path());
+        }
+        if (Sounds.named(r.path())) {
+            return sound(r.path());
         }
         Decoded d = Pictures.of(r.path(), SIDE, THUMB);
         Picture p = d.picture();
@@ -119,6 +125,17 @@ public final class ReadPicture {
                 p.frameWidth(), p.frameHeight(), d.identity(), bytes(path), thumb(path, small), Optional.empty(),
                 modified(path), Palette.of(small), Optional.of(new Plays(m.stamp().size(), m.stamp().modified(),
                 m.frames(), m.durationMillis(), 0, true, sounds(path), false)), Optional.of(poster(p)));
+    }
+
+    /**
+     * A sound file: what it is, and no feed, since there is nothing to see. Opened with no device and closed again
+     * ({@code Sounds.probe}), so a neighbour read ahead holds nothing open; the view cues its track when it is shown.
+     * One that does not open as sound is answered as a picture that does not decode is, with why.
+     */
+    Pictured sound(Path path) {
+        Sounded s = Sounds.probe(path);
+        return new Pictured(path, Optional.empty(), 0, 0, s.identity(), bytes(path), none(path), Optional.empty(),
+                modified(path), List.of(), Optional.empty(), Optional.empty(), s.sound());
     }
 
     /**

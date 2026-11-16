@@ -195,16 +195,25 @@ public final class Messages {
      * WebP or APNG, or a video): its feed is then on the device and empty, the view's player making every frame there.
      * {@code poster} is then its first frame as a still, at most {@code ReadPicture.POSTER} on its longer side and
      * stretched to the picture's size, shown under the feed until the player's first frame lands, so
-     * the stage is never empty while it opens; none for a picture that does not play.
+     * the stage is never empty while it opens; none for a picture that does not play. {@code sound} is a sound file
+     * (MP3, FLAC, ...) that opened as sound: it has no feed, its identity says what it is, and the view cues its track
+     * and plays it while it is shown.
      */
     public static final Topic<Pictured> PICTURED_TOPIC = Topic.edge(Pictured.class);
 
     public record Pictured(Path path, Optional<Feed> feed, int width, int height, String identity, long bytes,
                            Thumb thumb, Optional<ImageSdg> drawing, long modified, List<Integer> palette,
-                           Optional<Plays> plays, Optional<Feed> poster) {
+                           Optional<Plays> plays, Optional<Feed> poster, boolean sound) {
 
         public Pictured {
             palette = List.copyOf(palette);
+        }
+
+        /** A picture, playing or not: not a sound file. */
+        public Pictured(Path path, Optional<Feed> feed, int width, int height, String identity, long bytes, Thumb thumb,
+                        Optional<ImageSdg> drawing, long modified, List<Integer> palette, Optional<Plays> plays,
+                        Optional<Feed> poster) {
+            this(path, feed, width, height, identity, bytes, thumb, drawing, modified, palette, plays, poster, false);
         }
 
         /** A picture that does not play: no poster. */

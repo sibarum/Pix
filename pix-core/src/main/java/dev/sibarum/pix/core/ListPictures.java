@@ -2,6 +2,7 @@ package dev.sibarum.pix.core;
 
 import dev.sibarum.pix.core.Messages.ListFolder;
 import dev.sibarum.pix.core.Messages.Listed;
+import dev.vexelray.codec.audio.Sounds;
 import dev.vexelray.codec.image.Pictures;
 import dev.vexelray.codec.video.Videos;
 import dev.vexelray.framework.api.Job;
@@ -15,7 +16,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * The pictures in a folder, in the order they are stepped through, on the offload lane. The only place Rasterware lists a
+ * The pictures in a folder, videos and sound files among them, in the order they are stepped through, on the offload lane. The only place Rasterware lists a
  * folder.
  *
  * <p>By name, ignoring case, with runs of digits compared as numbers, so {@code IMG_9} comes before {@code IMG_10} as it
@@ -33,7 +34,7 @@ public final class ListPictures {
         List<Path> out = new ArrayList<>();
         try (DirectoryStream<Path> in = Files.newDirectoryStream(folder)) {
             for (Path p : in) {
-                if ((Pictures.named(p) || Videos.named(p)) && Files.isRegularFile(p) && !hidden(p)) {
+                if ((Pictures.named(p) || Videos.named(p) || Sounds.named(p)) && Files.isRegularFile(p) && !hidden(p)) {
                     out.add(p);
                 }
             }

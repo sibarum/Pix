@@ -514,6 +514,12 @@ the hold a way to be overridden for a script.
 
 ## FN-42 · A sound file cannot be opened anywhere Rasterware may hold it, and does not say how long it is 🔬
 
+*The open, resolved upstream 2026-11-15* (vexelray-codec, the first of the two below): `Sounds.cue` returns a `Track` at
+once and opens it on a thread of its own, keeping what is asked of it meanwhile, and `Sounds.probe` says what a file
+is as values a job can send. Rasterware's read probes, and the view cues the track of the sound shown. *The length is
+still open*: it wants a function in ffmpeg-wrapper's shim, rebuilt on both platforms (vexelray-codec's TODO, *A
+track's length*).
+
 Wanted (2026-11-15): an audio file in the folder plays like a video's sound, with Space, the seek track, ↑ ↓ and M.
 vexelray-codec-audio's `Sounds.open` gives a `Track`, and says to run it in a `@Job` because it blocks: it reads the
 file's streams and opens the device. But a job's reply cannot carry the `Track`: the processor lets only deeply
