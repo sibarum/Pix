@@ -15,6 +15,7 @@ import dev.vexelray.gui.core.style.Role;
 import dev.vexelray.gui.core.text.Ellipsis;
 import dev.vexelray.gui.icons.Icon;
 import dev.vexelray.gui.widget.IconButton;
+import dev.vexelray.gui.widget.Slider;
 import dev.vexelray.gui.widget.TitleBar;
 
 import java.util.List;
@@ -117,6 +118,11 @@ final class Ui {
     private final IconButton zoomIn;
     private final Node zoomLevel;
     private final Node zoom;
+    /** A video with sound's Mute and volume, in the zoom's row, and the slider's width: as 0.1's, though not grown. */
+    private final IconButton mute;
+    private final Slider volume;
+    private final Node sound;
+    static final Length VOLUME_W = Length.rem(5f);
     private final Node name;
     private final Node words;
     /** Whether the name is a picture's, rather than asking for one; where the pointer is on it. */
@@ -250,8 +256,17 @@ final class Ui {
         // As wide as its longest word, so the buttons either side stay put as it changes.
         Node level = gui.row().width(ZOOM_LEVEL_W).justify(Justify.CENTER).alignItems(AlignItems.CENTER)
                 .scroll(false, false).children(zoomLevel);
+        // A video with sound: Mute and its volume, before the zoom and in its row, so the filmstrip gives way to them
+        // as it does to the zoom. Hidden but for a video with sound.
+        mute = new IconButton(gui, Icon.VOLUME_HIGH, "Mute").size(TOOL, TOOL_ICON).tip("Mute (M)");
+        gui.landmark(Landmarks.MUTE, mute.node());
+        volume = new Slider(gui, 1f).undoable(false);
+        volume.node().width(VOLUME_W);
+        gui.landmark(Landmarks.VOLUME, volume.node());
+        sound = gui.row().alignItems(AlignItems.CENTER).scroll(false, false).visible(false)
+                .children(mute.node(), volume.node(), gui.box().width(MARGIN));
         zoom = gui.row().alignItems(AlignItems.CENTER).scroll(false, false)
-                .children(zoomOut.node(), level, zoomIn.node());
+                .children(sound, zoomOut.node(), level, zoomIn.node());
 
         keep = new IconButton(gui, Icon.PIN_UP, "Keep shown").toggle(true).size(TOOL, TOOL_ICON)
                 .tip("Keep shown");
@@ -449,6 +464,31 @@ final class Ui {
 
     String zoomInAddress() {
         return zoomIn.address();
+    }
+
+    /** Mute and the volume shown, for a video with sound, or hidden. */
+    void sound(boolean shown) {
+        sound.visible(shown);
+    }
+
+    /**
+     * The volume shown at {@code level}, 0 to 1, without telling anyone, and Mute's icon and name by it: muted, or
+     * silent at the bottom; low below half; high from there.
+     */
+    void volume(float level, boolean muted) {
+        volume.show(level);
+        boolean silent = muted || level <= 0f;
+        mute.icon(silent ? Icon.VOLUME_MUTED : level < 0.5f ? Icon.VOLUME_LOW : Icon.VOLUME_HIGH)
+                .label(muted ? "Unmute" : "Mute").tip(muted ? "Unmute (M)" : "Mute (M)");
+    }
+
+    /** The address Mute presses with, and the volume's slider moves with. */
+    String muteAddress() {
+        return mute.address();
+    }
+
+    String volumeAddress() {
+        return volume.address();
     }
 
     /** The address Keep shown presses with. */

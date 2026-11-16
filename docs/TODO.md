@@ -20,10 +20,10 @@ The v0.2 port starts from the template, and Pix 0.1's features come back one sli
       Keep shown remembered between runs comes with Rasterware's settings.
 - [ ] **Sharp at rest, and the scaling setting**: the eight filters moving and at rest, kept in settings.
 - [ ] **The backdrop** behind a transparent picture (Auto, Dark, Light, Checker, ...).
-- [ ] **Pictures that play, the rest.** Space, the seek track, `,` and `.` (Shift: a second) and a video's ← and → are
-      in. `Player` already has the rest (`hold`, `volume`, `muted`, `Motion.glimpses`), so these are not waiting on the
-      stack: held while the window is not focused; the volume and mute, ↑ and ↓ and M, kept between runs (with
-      Rasterware's settings); the seek preview under the pointer; a file that asks to play only so many times
+- [ ] **Pictures that play, the rest.** Space, the seek track, `,` and `.` (Shift: a second), a video's ← and →, and a
+      video's sound with Mute, the volume, ↑ ↓ and M are in. Still to come: held while the window is not focused
+      (`Player.hold`), which waits on the framework telling the view (FN-41); the volume and mute kept between runs (with
+      Rasterware's settings); the seek preview under the pointer (`Motion.glimpses`); a file that asks to play only so many times
       (`Plays.loops`) stopping after them, its end heard as a `Timer` message. A held arrow on a large video goes on from
       a guess of where it was sent (FN-39).
 

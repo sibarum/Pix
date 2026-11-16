@@ -133,6 +133,10 @@ final class Landmarks {
     static final String SEEK = "seek";
     static final String SEEK_HEAD = "seek.head";
 
+    /** In the bar while a video with sound plays: Mute, and the volume's slider. */
+    static final String MUTE = "bar.mute";
+    static final String VOLUME = "bar.volume";
+
     /**
      * The title bar's File, Edit and View menus, by the names they are declared under (a script opens one as
      * {@code TitleBar.menuLandmark} of its name); and the New SDG window's controls, each {@code new-sdg/<landmark>} to a script: the unit, the width,

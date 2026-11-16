@@ -10,6 +10,7 @@ import dev.vexelray.codec.image.Picture;
 import dev.vexelray.codec.image.Pictures;
 import dev.vexelray.codec.image.Resample;
 import dev.vexelray.codec.image.gui.Player;
+import dev.vexelray.codec.video.VideoFile;
 import dev.vexelray.codec.video.Videos;
 import dev.vexelray.framework.api.Job;
 import dev.vexelray.gui.core.Feed;
@@ -83,7 +84,7 @@ public final class ReadPicture {
                     p.frameWidth(), p.frameHeight(), d.identity(), bytes(r.path()), thumb(r.path(), d.picture(1)),
                     Optional.empty(), modified(r.path()), Palette.of(d.picture(1)),
                     Optional.of(new Plays(m.stamp().size(), m.stamp().modified(), m.frames(), m.durationMillis(),
-                            m.loops(), false, transparent(first))), Optional.of(poster(p)));
+                            m.loops(), false, false, transparent(first))), Optional.of(poster(p)));
         }
         return new Pictured(r.path(), Optional.of(feed(p)), p.frameWidth(), p.frameHeight(), d.identity(),
                 bytes(r.path()), thumb(r.path(), d.picture(1)), Optional.empty(), modified(r.path()),
@@ -117,7 +118,15 @@ public final class ReadPicture {
         return new Pictured(path, Optional.of(Player.feed(feeds, p.frameWidth(), p.frameHeight())),
                 p.frameWidth(), p.frameHeight(), d.identity(), bytes(path), thumb(path, small), Optional.empty(),
                 modified(path), Palette.of(small), Optional.of(new Plays(m.stamp().size(), m.stamp().modified(),
-                m.frames(), m.durationMillis(), 0, true, false)), Optional.of(poster(p)));
+                m.frames(), m.durationMillis(), 0, true, sounds(path), false)), Optional.of(poster(p)));
+    }
+
+    /**
+     * Whether the video at {@code path} has sound to play with it, which the poster's open does not say: a third open of
+     * the file, looked at and closed again.
+     */
+    static boolean sounds(Path path) {
+        return Videos.probe(path, 0).video().map(VideoFile::sound).orElse(false);
     }
 
     /** Whether any pixel of {@code rgba} (straight RGBA8) is not wholly opaque. */

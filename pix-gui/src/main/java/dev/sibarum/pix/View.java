@@ -5,7 +5,9 @@ import dev.sibarum.pix.Keys.EscKey;
 import dev.sibarum.pix.Keys.FitKey;
 import dev.sibarum.pix.Keys.FrameKey;
 import dev.sibarum.pix.Keys.LensKey;
+import dev.sibarum.pix.Keys.MuteKey;
 import dev.sibarum.pix.Keys.PlayKey;
+import dev.sibarum.pix.Keys.VolumeKey;
 import dev.sibarum.pix.Keys.ConvertKey;
 import dev.sibarum.pix.Keys.DetailsKey;
 import dev.sibarum.pix.Keys.LayersKey;
@@ -257,6 +259,15 @@ final class View {
 
     /** Playing the picture shown into its feed, when it is one that plays; null otherwise. */
     private Player player;
+    /**
+     * How loud a video is heard, 0 to 1, and whether it is muted: carried from one video to the next, as 0.1's were.
+     * Not kept between runs until Rasterware has settings. And whether the one playing has sound, which shows them.
+     */
+    private float volume = 1f;
+    private boolean muted;
+    private boolean sounding;
+    /** How far ↑ and ↓ turn a video's sound up or down: 0.1's 5%. */
+    private static final float VOLUME_STEP = 0.05f;
     /** The seek track's left edge and width in client px, and the playhead's width: measured. */
     private float seekX;
     private float seekW;
@@ -299,7 +310,8 @@ final class View {
          Sender<EscKey> escKey, Sender<TraceKey> traceKey, Sender<Tracing> tracingOut, Sender<SaveTrace> saveTrace,
          Sender<ConvertKey> convertKey, Sender<Convert> convertOut, Sender<LayersKey> layersKey,
          Sender<SaveRoles> saveRolesOut, Sender<DetailsKey> detailsKey, Sender<PlayKey> playKey,
-         Sender<LensKey> lensKey, Sender<FrameKey> frameKey, Sender<ArrowKey> arrowKey) {
+         Sender<LensKey> lensKey, Sender<FrameKey> frameKey, Sender<ArrowKey> arrowKey, Sender<VolumeKey> volumeKey,
+         Sender<MuteKey> muteKey) {
         this.saveRolesOut = saveRolesOut;
         this.convertOut = convertOut;
         this.gui = gui;
@@ -426,6 +438,9 @@ final class View {
                 .sends(frameKey, new FrameKey(-1, true));
         keys.action("view.second-on", "A second on", Shortcut.of(Key.PERIOD, Modifier.SHIFT))
                 .sends(frameKey, new FrameKey(1, true));
+        keys.action("view.louder", "A video louder", Shortcut.of(Key.UP)).sends(volumeKey, new VolumeKey(1));
+        keys.action("view.quieter", "A video quieter", Shortcut.of(Key.DOWN)).sends(volumeKey, new VolumeKey(-1));
+        keys.action("view.mute", "Mute, or unmute", Shortcut.of(Key.M)).sends(muteKey, new MuteKey());
         gui.hear(ui.seek(), NodeEvent.RESIZE, layout -> {
             if (measured(layout)) {
                 seekX = layout.rect().x();
@@ -739,6 +754,8 @@ final class View {
             kept = !kept;
             ui.keep(kept);
             wake();
+        } else if (p.button().equals(ui.muteAddress())) {
+            muteKey(new MuteKey());
         } else if (p.button().equals(ui.detailsAddress())) {
             detailsKey(new DetailsKey());
         } else if (p.button().equals(ui.detailsPanel().closeAddress())) {
@@ -797,10 +814,13 @@ final class View {
         }
     }
 
-    /** The colours slider moved: traced again with that many, as it moves. */
+    /** The colours slider moved: traced again with that many, as it moves. The volume's: heard so, and unmuted. */
     @Subscribe
     public void slid(Slider.Changed c) {
         apartSlid(c);
+        if (sounding && c.slider().equals(ui.volumeAddress())) {
+            heard((float) c.value(), false);
+        }
         if (c.slider().equals(ui.tracePanel().colourAddress())) {
             int n = TracePanel.colours(c.value());
             if (n != settings.colours()) {
@@ -1525,8 +1545,41 @@ final class View {
                     ? new Motion(stamp, m.frames(), m.durationMillis(), m.loops(), Footage.SOURCE, true)
                     : new Motion(stamp, m.frames(), m.durationMillis(), m.loops());
             player = Player.play(feed, motion);
+            player.volume(volume);
+            player.muted(muted);
         }
+        sounding = player != null && p.plays().get().sound();
         ui.seek().visible(player != null);
+        ui.sound(sounding);
+        ui.volume(volume, muted);
+    }
+
+    /**
+     * ↑ and ↓: a video with sound turned up, which unmutes it, or down, which leaves a mute as it was. On a whole number
+     * of steps, so twenty from the top reach silence exactly, whatever the slider left it at.
+     */
+    @Subscribe
+    public void volumeKey(VolumeKey k) {
+        if (sounding) {
+            heard(Math.round(volume / VOLUME_STEP + k.direction()) * VOLUME_STEP, k.direction() < 0 && muted);
+        }
+    }
+
+    /** M, or Mute: a video's sound silenced, or heard again at its volume. */
+    @Subscribe
+    public void muteKey(MuteKey k) {
+        if (sounding) {
+            heard(volume, !muted);
+        }
+    }
+
+    /** The video playing heard at {@code level} or muted, and the bar showing it; the next video plays so too. */
+    private void heard(float level, boolean mute) {
+        volume = Math.clamp(level, 0f, 1f);
+        muted = mute;
+        player.volume(volume);
+        player.muted(muted);
+        ui.volume(volume, muted);
     }
 
     /** What the asked half draws of the picture playing, or null: its feed, its length and the playhead's room. */

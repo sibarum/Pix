@@ -224,12 +224,13 @@ public final class Messages {
      * That a picture plays, and what its file says about the playing: the codec's {@code Motion} as values, which the
      * view plays it by. {@code size} and {@code modified} are the file's as it was read, so the frames played are of the
      * file the first was. {@code video} is a video, played with its sound and fitted to fill the stage; otherwise an
-     * animated GIF, WebP or APNG, never enlarged. {@code transparent} is whether its first frame has a pixel that is not
+     * animated GIF, WebP or APNG, never enlarged. {@code sound} is a video with sound to play, which the view shows Mute
+     * and the volume for; never an animation. {@code transparent} is whether its first frame has a pixel that is not
      * opaque, so a video made of it asks what goes behind (docs/convert.md); never for a video. Not a message: what
      * {@link Pictured} carries.
      */
     public record Plays(long size, long modified, int frames, long durationMillis, int loops, boolean video,
-                        boolean transparent) {
+                        boolean sound, boolean transparent) {
     }
 
     // ------------------------------------------------------------------ tracing a picture into a drawing (docs/trace.md)

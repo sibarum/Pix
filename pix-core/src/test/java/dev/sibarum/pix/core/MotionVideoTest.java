@@ -63,6 +63,11 @@ class MotionVideoTest {
         byte[] f = ReadPicture.firstFrame(p);
         assertNear(new int[]{0, 0, 255}, f, p.frameWidth(), 2, 4);
         assertNear(new int[]{255, 0, 0}, f, p.frameWidth(), 12, 4);
+
+        var read = new ReadPicture(null).run(new Messages.Read(w.file().get()));
+        var plays = read.plays().orElseThrow(() -> new AssertionError(read.identity()));
+        assertTrue(plays.video());
+        assertFalse(plays.sound(), "a video made of a picture is silent, so no Mute or volume is shown for it");
     }
 
     /**
@@ -75,6 +80,7 @@ class MotionVideoTest {
         var plays = new ReadPicture(null).run(new Messages.Read(spin()));
         var feed = plays.feed().orElseThrow();
         assertTrue(plays.plays().isPresent());
+        assertFalse(plays.plays().get().sound(), "an animation has no sound");
         assertEquals(-1, feed.newest(), "nothing handed over: the player makes every frame, the first too");
         var poster = plays.poster().orElseThrow(() -> new AssertionError("a picture that plays has a poster"));
         assertEquals(feed.width(), poster.width());

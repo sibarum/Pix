@@ -52,6 +52,19 @@ final class Keys {
         static final Topic<ArrowKey> TOPIC = Topic.edge(ArrowKey.class);
     }
 
+    /**
+     * ↑ and ↓: a video with sound 5% louder ({@code 1}, which also unmutes it) or quieter ({@code -1}). Nothing on a
+     * picture that has none.
+     */
+    record VolumeKey(int direction) {
+        static final Topic<VolumeKey> TOPIC = Topic.edge(VolumeKey.class);
+    }
+
+    /** M, or Mute in the bar: a video's sound silenced, or heard again at its volume. */
+    record MuteKey() {
+        static final Topic<MuteKey> TOPIC = Topic.edge(MuteKey.class);
+    }
+
     /** Esc: out of full screen, or, in the window, closing Rasterware. Which, only the view knows. */
     record EscKey() {
         static final Topic<EscKey> TOPIC = Topic.edge(EscKey.class);
