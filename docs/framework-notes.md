@@ -496,3 +496,18 @@ refuses the record. `TechniqueCallsTest` passed because none of its sources has 
 done about it in Rasterware: no application can, short of an older processor. What the framework could do: run the check after
 attribution (a `TaskListener` on `ANALYZE`, which `StepCheck.install` already shows how to install), where
 `getElement` reads what javac already decided, and add a record with a compact constructor to the test's sources.
+
+## FN-41 · A view is never told the window went to the back, so a video cannot be held while it is 🔬
+
+Wanted (2026-11-15, a video's sound): a picture that plays is held while Rasterware is not in front, as 0.1's was, so
+a video started and then left behind another window is not heard over it. `Player.hold(boolean)` is there for it. What
+the framework offers: `InputDispatcher` sees tactroller's `FocusChanged` and keeps `windowActive`, readable as
+`gui.focusState().windowActive()`, and it asks for a frame when that changes; nothing is published. A `@View` hears
+only messages, and its asked half is static and pure, so neither can notice the change without polling the `Gui` from
+somewhere that runs each frame, which is the reaching around CLAUDE.md forbids. Nothing was done: the hold waits on
+this, and stays in TODO. What it costs: a video plays on, heard, behind other windows. What the framework could do:
+publish the window's own focus as a message on the window's topic (`WindowFocus(window, focused)`, a state topic so
+a view made later hears where it stands), which any media application, and any that pauses a game or an animation in
+the background, would subscribe to. Note that a background run under automation is never focused, so a hold keyed
+on it alone would leave every scripted video paused: the message wants to say whether the window is cloaked too, or
+the hold a way to be overridden for a script.
