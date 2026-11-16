@@ -511,3 +511,27 @@ a view made later hears where it stands), which any media application, and any t
 the background, would subscribe to. Note that a background run under automation is never focused, so a hold keyed
 on it alone would leave every scripted video paused: the message wants to say whether the window is cloaked too, or
 the hold a way to be overridden for a script.
+
+## FN-42 · A sound file cannot be opened anywhere Rasterware may hold it, and does not say how long it is 🔬
+
+Wanted (2026-11-15): an audio file in the folder plays like a video's sound, with Space, the seek track, ↑ ↓ and M.
+vexelray-codec-audio's `Sounds.open` gives a `Track`, and says to run it in a `@Job` because it blocks: it reads the
+file's streams and opens the device. But a job's reply cannot carry the `Track`: the processor lets only deeply
+immutable values cross a lane (`Shareable`, T2.4), and the handles it admits are vexelray-gui's `Feed` and `ImageSdg`.
+The view, which could hold the track, runs on the GUI thread and may not block; a component on the logic lane may not
+either. A video does not meet this because the codec's `Player.play` returns at once and opens the file on its own
+thread, and the view holds the player; there is no such open for a `Track`, and `Footage` refuses a file with only
+sound ("not a video"). Nothing was done: audio files wait on this, in TODO. A thread of Rasterware's own to open it
+would be the reaching around CLAUDE.md forbids.
+
+Second, `Track` has no duration (codec-audio's README lists it as not yet), so a seek track cannot be drawn for one.
+
+What the framework could do, either of:
+- **codec-audio**: an open that returns at once, as `Player.play` does: the track made at once, the file and device
+  opened on its own thread, every call before that kept and given to it once open (as `Player` keeps its volume while a
+  video is still opening), and `failure()` saying why it never played. Then the view holds it as it holds a player.
+  With `duration()` beside `position()`.
+- **the processor**: `Track` admitted as a handle as `Feed` is, so a job opens it and answers with it, and the view
+  closes it when it stops showing it.
+
+The first matches how video already works, and what any music player on the stack will want.

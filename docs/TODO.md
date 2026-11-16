@@ -51,6 +51,9 @@ The v0.2 port starts from the template, and Pix 0.1's features come back one sli
 
 ## Waiting on the stack
 
+- [ ] **Audio files** (MP3, FLAC, Ogg, Opus, WAV, M4A) listed with the pictures and played like a video's sound: a
+      `Track` cannot be opened anywhere Rasterware may hold it, and has no length for the seek track (FN-42).
+
 - [ ] **Recording from the camera** (`vexelray-codec-record`, still in `pix-gui`'s pom from 0.1's).
 - [ ] **Corners** in the Trace panel, fit sharp or as traced: the tracer has no corner fitting (FN-22). A prototype,
   `CornerTrace`, works for shapes and logos but not yet for small text, and nothing in the app uses it (FN-22 has the
