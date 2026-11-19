@@ -65,6 +65,29 @@ final class Keys {
         static final Topic<MuteKey> TOPIC = Topic.edge(MuteKey.class);
     }
 
+    /**
+     * R and Shift+R: the picture shown turned a quarter clockwise ({@code 1}) or back ({@code -1}); H and V
+     * ({@code across}, {@code 0} with {@code horizontal} saying which): mirrored as the screen shows it. Which way
+     * round it is looked at is the view's, as its zoom is, so this never reaches {@code -core}.
+     */
+    record TurnKey(int quarters, boolean horizontal) {
+        static final Topic<TurnKey> TOPIC = Topic.edge(TurnKey.class);
+
+        static final TurnKey CLOCKWISE = new TurnKey(1, false);
+        static final TurnKey COUNTER_CLOCKWISE = new TurnKey(-1, false);
+        static final TurnKey MIRROR_H = new TurnKey(0, true);
+        static final TurnKey MIRROR_V = new TurnKey(0, false);
+    }
+
+    /**
+     * S, or View → Shuffle: the folder shuffled, or back in name order. The order is the viewer's, but a chord's
+     * message is fixed when it is declared, so the view hears this and sends the viewer {@code Shuffle} with a seed
+     * drawn then.
+     */
+    record ShuffleKey() {
+        static final Topic<ShuffleKey> TOPIC = Topic.edge(ShuffleKey.class);
+    }
+
     /** Esc: out of full screen, or, in the window, closing Rasterware. Which, only the view knows. */
     record EscKey() {
         static final Topic<EscKey> TOPIC = Topic.edge(EscKey.class);

@@ -18,12 +18,14 @@ import dev.vexelray.framework.api.Job;
 import dev.vexelray.gui.core.Feed;
 import dev.vexelray.gui.core.Feeds;
 import dev.vexelray.vulkan.present.MipChain;
+import sibarum.probe.Log;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Read a picture and put it in a feed, on the offload lane: the decode, the mip chain and the copy into the feed's slot
@@ -50,6 +52,8 @@ public final class ReadPicture {
      * 20 MB with its mips, held for as long as the picture is, and at this side about 5.
      */
     static final int POSTER = 1280;
+
+    private static final Log LOG = Log.of("pix.thumbs");
 
     /** Where a picture that plays gets its feed: on the window's device, so its frames land there with no upload. */
     private final Feeds feeds;
@@ -156,9 +160,28 @@ public final class ReadPicture {
         return false;
     }
 
-    /** The thumbnail of {@code path} from {@code p}, decoded at {@link #THUMB}. */
+    /** The thumbnail of {@code path} from {@code p}, decoded at {@link #THUMB}; none if it cannot be made. */
     static Thumb thumb(Path path, Picture p) {
-        return p == null ? none(path) : new Thumb(path, Optional.of(feed(p)), p.frameWidth(), p.frameHeight());
+        return p == null ? none(path) : safely(path,
+                () -> new Thumb(path, Optional.of(feed(p)), p.frameWidth(), p.frameHeight()));
+    }
+
+    /**
+     * {@code made}, or, if making it fails, no thumbnail: a thumbnail is never worth the application. A job's throw goes
+     * to the fault policy, which halts (the framework's {@code Job}), and the filmstrip reads every file in a folder, the
+     * broken ones too, before the person looks at them. So a codec that throws on a malformed file, or a decode too large
+     * for the heap or too deep for the stack, is a cell with nothing in it and a line in the log. A {@code LinkageError}
+     * or anything else still halts: that is a broken build, not a broken file. A crash inside native code is beyond
+     * any catch.
+     */
+    static Thumb safely(Path path, Supplier<Thumb> made) {
+        try {
+            Thumb t = made.get();
+            return t == null ? none(path) : t;
+        } catch (RuntimeException | OutOfMemoryError | StackOverflowError e) {
+            LOG.warn("no thumbnail for " + path + ": " + e, e);
+            return none(path);
+        }
     }
 
     static Thumb none(Path path) {

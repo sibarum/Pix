@@ -18,6 +18,7 @@ import dev.sibarum.pix.core.Messages.Recalled;
 import dev.sibarum.pix.core.Messages.Release;
 import dev.sibarum.pix.core.Messages.ReleaseThumb;
 import dev.sibarum.pix.core.Messages.Show;
+import dev.sibarum.pix.core.Messages.Shuffle;
 import dev.sibarum.pix.core.Messages.Span;
 import dev.sibarum.pix.core.Messages.Step;
 import dev.sibarum.pix.core.Messages.Thumb;
@@ -651,5 +652,75 @@ class ViewerTest {
         tell(Messages.CONVERT_TOPIC, new Convert(A, Format.PNG));
         tell(Messages.SAVE_ROLES_TOPIC, new SaveRoles(B, List.of("muted")));
         assertEquals(List.of(), took(WriteRoles.class));
+    }
+
+    // ------------------------------------------------------------------ shuffled
+
+    private static List<Path> many(int n) {
+        return IntStream.range(0, n).mapToObj(i -> FOLDER.resolve("IMG_" + i + ".png")).toList();
+    }
+
+    @Test
+    void aSeedOrdersTheFolderTheSameWayEveryTime() {
+        List<Path> named = many(40);
+        List<Path> once = Viewer.order(named, Optional.of(7L));
+        assertEquals(once, Viewer.order(named, Optional.of(7L)), "the seed alone decides");
+        assertEquals(new java.util.HashSet<>(named), new java.util.HashSet<>(once), "every picture, once");
+        assertEquals(named.size(), once.size());
+        assertTrue(!once.equals(named), "shuffled");
+        assertTrue(!once.equals(Viewer.order(named, Optional.of(8L))), "another seed, another order");
+        assertEquals(named, Viewer.order(once, Optional.empty()), "no seed is name order, numbers as numbers");
+    }
+
+    @Test
+    void aFileAddedLandsAmongTheOthersWithoutMovingThem() {
+        List<Path> named = many(20);
+        List<Path> before = Viewer.order(named, Optional.of(3L));
+        List<Path> more = new ArrayList<>(named);
+        more.add(FOLDER.resolve("new.png"));
+        List<Path> after = new ArrayList<>(Viewer.order(more, Optional.of(3L)));
+        after.remove(FOLDER.resolve("new.png"));
+        assertEquals(before, after);
+    }
+
+    @Test
+    void shufflingStaysOnThePictureShownAndStepsInTheNewOrder() {
+        startedOn(B);
+        answerAll();
+        tell(Messages.SPAN_TOPIC, new Span(4));
+        for (ReadThumb r : took(ReadThumb.class)) {
+            tell(Messages.THUMBNAILED_TOPIC, new Thumbnailed(thumb(r.path())));
+        }
+        sent.clear();
+        tell(Messages.SHUFFLE_TOPIC, new Shuffle(11L));
+        List<Path> order = Viewer.order(List.of(A, B, C, D), Optional.of(11L));
+        int at = order.indexOf(B);
+        assertEquals(List.of(), shown(), "the same picture, not shown again");
+        assertEquals(new Caption("b.png", "pictures/b.png", (at + 1) + " of 4" + Viewer.SHUFFLED),
+                took(Caption.class).getLast());
+        Filmstrip strip = took(Filmstrip.class).getLast();
+        assertEquals(order, strip.paths(), "the filmstrip shows the folder in its new order");
+        assertEquals(at, strip.at());
+
+        tell(Messages.STEP_TOPIC, new Step(at == 3 ? -1 : 1));
+        Path next = order.get(at == 3 ? 2 : at + 1);
+        assertEquals(next.getFileName().toString(), took(Caption.class).getLast().name(), "a step goes the new way");
+        answerAll();
+        assertEquals(List.of(next), shown());
+
+        tell(Messages.SHUFFLE_TOPIC, new Shuffle(99L));
+        int named = List.of(A, B, C, D).indexOf(next) + 1;
+        assertEquals(named + " of 4", took(Caption.class).getLast().place(), "off again: name order, same picture");
+    }
+
+    @Test
+    void aFolderListedWhileShuffledIsInTheSeedsOrder() {
+        tell(Messages.RECALLED_TOPIC, new Recalled(FOLDER, Optional.empty()));
+        tell(Messages.SHUFFLE_TOPIC, new Shuffle(5L));
+        assertEquals(List.of(), took(Filmstrip.class), "nothing listed yet, nothing to show");
+        tell(Messages.LISTED_TOPIC, new Listed(FOLDER, List.of(A, B, C, D)));
+        Path first = Viewer.order(List.of(A, B, C, D), Optional.of(5L)).getFirst();
+        assertEquals(List.of(new Read(first)), took(Read.class), "the shuffled folder opens on its first");
+        assertTrue(took(Caption.class).getLast().place().endsWith(Viewer.SHUFFLED));
     }
 }

@@ -11,13 +11,14 @@ The v0.2 port starts from the template, and Pix 0.1's features come back one sli
 
 ## Next
 
-- [ ] **Look closely, the rest.** The wheel zoom, the drag and 0 are in (`Lens`). Still to come: R / Shift+R and
-      Ctrl+drag to turn, and Shift+wheel for a fine turn (FN-6), never a touch gesture, which need a `Drawn.turn`; H
-      and V to mirror, a non-uniform scale the canvas cannot draw yet; and 0.1's feel: a drag past the limit against a
+- [ ] **Look closely, the rest.** The wheel zoom, the drag, 0, R / Shift+R (a quarter turn) and H / V (mirror) are in
+      (`Lens`, `Turn`). Still to come: the quarter turn eased rather than at once, Ctrl+drag to turn and Shift+wheel for
+      a fine turn (FN-6), never a touch gesture, which need a `Drawn.turn`; a drawing mirrored (FN-45); a picture turned
+      while zoomed keeps its offset unturned; and 0.1's feel: a drag past the limit against a
       rubber band that springs back, and a fling that glides. Each is a term in `Lens`'s closed form or a spring solved
       for its moment. `Drawn.turn` also brings back the throw's lean, 7° a whole width out (`Toss`).
 - [ ] **The bar, the rest**: the tools and their ⋯ fold come with the tools ([layout.md](layout.md), *Where it stands*);
-      Keep shown remembered between runs comes with Rasterware's settings.
+      Keep shown and Shuffle remembered between runs come with Rasterware's settings.
 - [ ] **Sharp at rest, and the scaling setting**: the eight filters moving and at rest, kept in settings.
 - [ ] **The backdrop** behind a transparent picture (Auto, Dark, Light, Checker, ...).
 - [ ] **Pictures that play, the rest.** Space, the seek track, `,` and `.` (Shift: a second), a video's ← and →, and a

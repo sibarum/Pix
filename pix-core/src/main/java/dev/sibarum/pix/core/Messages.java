@@ -45,6 +45,16 @@ public final class Messages {
     }
 
     /**
+     * S, or View → Shuffle: the folder in a random order, or, shuffled already, in name order again, on the same
+     * picture either way. {@code seed} decides the order; the view draws it when the key arrives, since a viewer's step
+     * reads nothing but its state and its message, and a chord's message is fixed when it is declared.
+     */
+    public static final Topic<Shuffle> SHUFFLE_TOPIC = Topic.edge(Shuffle.class);
+
+    public record Shuffle(long seed) {
+    }
+
+    /**
      * How many pictures the filmstrip shows each side of the one wanted: what fits in the bar, which only the view
      * knows. The viewer reads thumbnails that far and no further; zero, the strip is hidden and none are read.
      */

@@ -6,6 +6,9 @@ import dev.sibarum.pix.Keys.FitKey;
 import dev.sibarum.pix.Keys.FrameKey;
 import dev.sibarum.pix.Keys.LensKey;
 import dev.sibarum.pix.Keys.MuteKey;
+import dev.sibarum.pix.Keys.ShuffleKey;
+import dev.sibarum.pix.Keys.TurnKey;
+import dev.sibarum.pix.core.Messages.Shuffle;
 import dev.sibarum.pix.Keys.PlayKey;
 import dev.sibarum.pix.Keys.VolumeKey;
 import dev.sibarum.pix.Keys.ConvertKey;
@@ -158,7 +161,7 @@ final class View {
      * the poster is shown until the player has handed a frame over, then the frames alone.
      *
      * <p>A sound file has no feed ({@code feed}, {@code poster} and {@code frames} null), and its track's time is not
-     * the asked half's to read, so the view reads it a few times a second ({@link SoundTick}) and hands it over as where
+     * the asked half's to read, so the view reads it a few times a second ({@link PlayTick}) and hands it over as where
      * it was ({@code atMillis}), when ({@code atNanos}, by {@code System.nanoTime}) and whether it was running: the
      * asked half moves the playhead on from there, and the next reading corrects it. {@code passMillis} is then its
      * length.
@@ -173,15 +176,20 @@ final class View {
     }
 
     /**
-     * While a sound file is shown, a few times a second: its track's time read again, the seek track shown once its
-     * length is known. A message rather than a clock's callback, so nothing of Rasterware's runs off its lane.
+     * While a sound file or a picture that plays is shown, a few times a second: a sound file's time read again, the seek
+     * track shown once its length is known; and whether either has failed, which is then said in the stage's note. A
+     * message rather than the player's {@code changed} callback or a clock's, so nothing of Rasterware's runs off its
+     * lane.
      */
-    record SoundTick() {
-        static final Topic<SoundTick> TOPIC = Topic.edge(SoundTick.class);
+    record PlayTick() {
+        static final Topic<PlayTick> TOPIC = Topic.edge(PlayTick.class);
     }
 
-    /** How often a sound file's time is read again: its playhead runs on by the frame's clock between. */
-    private static final Duration SOUND_TICK = Duration.ofMillis(250);
+    /**
+     * How often a sound file's time is read again, its playhead running on by the frame's clock between; and so how soon
+     * a player that failed is said to have.
+     */
+    private static final Duration PLAY_TICK = Duration.ofMillis(250);
 
     /**
      * A drawing's layers, one node each, back first: {@code count} of them drawn at the picture's zoom and offset, each
@@ -202,6 +210,12 @@ final class View {
      */
     record Compare(Node traced, float shift, float drop, Node line, float lineShift) {
     }
+
+    /**
+     * Which way round the picture in front is shown: upright for each picture shown, and upright again while the Trace or
+     * Layers panel is open, which draw the file's own way round over it.
+     */
+    private Turn turn = Turn.UPRIGHT;
 
     /** The Trace panel's settings, the trace shown, where the split is (0 to 1 of the stage), and what is out. */
     private boolean tracing;
@@ -242,6 +256,7 @@ final class View {
     private final Gui gui;
     private final Ui ui;
     private final Sender<Step> step;
+    private final Sender<Shuffle> shuffle;
     private final Sender<Span> span;
     private final Sender<Open> open;
     private final Sender<WindowCommand> window;
@@ -351,7 +366,9 @@ final class View {
          Sender<ConvertKey> convertKey, Sender<Convert> convertOut, Sender<LayersKey> layersKey,
          Sender<SaveRoles> saveRolesOut, Sender<DetailsKey> detailsKey, Sender<PlayKey> playKey,
          Sender<LensKey> lensKey, Sender<FrameKey> frameKey, Sender<ArrowKey> arrowKey, Sender<VolumeKey> volumeKey,
-         Sender<MuteKey> muteKey, Timer timer) {
+         Sender<MuteKey> muteKey, Sender<TurnKey> turnKey, Sender<ShuffleKey> shuffleKey, Sender<Shuffle> shuffle,
+         Timer timer) {
+        this.shuffle = shuffle;
         this.timer = timer;
         this.saveRolesOut = saveRolesOut;
         this.convertOut = convertOut;
@@ -521,6 +538,16 @@ final class View {
                 Shortcut.of(Key.NUMPAD_SUBTRACT)).sends(lensKey, new LensKey(-1));
         keys.action("view.actual-size", "The picture at its own pixels", Shortcut.of(Key.DIGIT_1))
                 .sends(lensKey, new LensKey(0));
+        keys.action("view.shuffle", "Shuffle the folder, or put it back in name order", Shortcut.of(Key.S))
+                .sends(shuffleKey, new ShuffleKey());
+        keys.action("view.turn-cw", "Turn the picture clockwise", Shortcut.of(Key.R))
+                .sends(turnKey, TurnKey.CLOCKWISE);
+        keys.action("view.turn-ccw", "Turn the picture counter-clockwise", Shortcut.of(Key.R, Modifier.SHIFT))
+                .sends(turnKey, TurnKey.COUNTER_CLOCKWISE);
+        keys.action("view.mirror-h", "Mirror the picture left to right", Shortcut.of(Key.H))
+                .sends(turnKey, TurnKey.MIRROR_H);
+        keys.action("view.mirror-v", "Mirror the picture top to bottom", Shortcut.of(Key.V))
+                .sends(turnKey, TurnKey.MIRROR_V);
 
         // The title bar's menus: each line sends what its chord does, and says the chord the person has for it.
         WindowCommand newSdg = WindowCommand.show(NewSdgWindow.KEY);
@@ -537,6 +564,11 @@ final class View {
                         .item("Zoom Out", lensKey, new LensKey(-1)).command("view.picture-out")
                         .item("Actual Size", lensKey, new LensKey(0)).command("view.actual-size")
                         .item("Fill Window", fitKey, new FitKey()).command("view.fit")
+                        .item("Shuffle", shuffleKey, new ShuffleKey()).command("view.shuffle")
+                        .item("Rotate Clockwise", turnKey, TurnKey.CLOCKWISE).command("view.turn-cw")
+                        .item("Rotate Counter-Clockwise", turnKey, TurnKey.COUNTER_CLOCKWISE).command("view.turn-ccw")
+                        .item("Mirror Horizontally", turnKey, TurnKey.MIRROR_H).command("view.mirror-h")
+                        .item("Mirror Vertically", turnKey, TurnKey.MIRROR_V).command("view.mirror-v")
                         .build());
 
         gui.hear(ui.details(), NodeEvent.RESIZE, layout -> {
@@ -599,19 +631,20 @@ final class View {
             toss = Toss.crossfade(now, from, was.inOpacity(now));
             front = 1 - front;
         } else {
-            ui.layer(1 - front, null, null, null, 0f, 0f);
+            ui.layer(1 - front, null, null, null, 0f, 0f, Turn.UPRIGHT);
             onLayer[1 - front] = null;
         }
+        turn = Turn.UPRIGHT;
         Fit fit = fitted(p, stageW, stageH);
         ui.layer(front, feed, p.drawing().orElse(null), p.poster().orElse(null), fit.widthPercent(),
-                fit.heightPercent());
+                fit.heightPercent(), turn);
         ui.front(front);
         ui.note(feed == null ? p.identity() : null);
         shades[NOTE] = shades[NOTE].toward(feed == null ? 1f : 0f, now);
         onLayer[front] = feed == null ? null : p;
         shown = p;
         play(p);
-        state = new Drawing(ui.layer(front), ui.layer(1 - front), Lens.fitted(fitW(fit), fitH(fit), stageW, stageH),
+        state = new Drawing(ui.layer(front), ui.layer(1 - front), Lens.fitted(acrossPx(fit), downPx(fit), stageW, stageH),
                 toss, state.faded(), state.fade(), state.cells(), state.glide(), List.of(shades), state.compare(), state.peel(),
                 playing());
         closeLetGo();
@@ -647,7 +680,7 @@ final class View {
         play(null);
         Toss toss = Toss.crossfade(now, drawnAt(now), state.toss().inOpacity(now));
         front = 1 - front;
-        ui.layer(front, null, null, null, 0f, 0f);
+        ui.layer(front, null, null, null, 0f, 0f, Turn.UPRIGHT);
         onLayer[front] = null;
         shades[NOTE] = shades[NOTE].toward(0f, now);
         state = new Drawing(ui.layer(front), ui.layer(1 - front), state.lens(), toss, state.faded(), state.fade(),
@@ -760,6 +793,30 @@ final class View {
         look(state.lens().fit(System.nanoTime()));
     }
 
+    /** S: the viewer asked to shuffle the folder by a seed drawn now, or to put it back in name order. */
+    @Subscribe
+    public void shuffleKey(ShuffleKey k) {
+        shuffle.send(new Shuffle(System.nanoTime()));
+    }
+
+    /**
+     * R and Shift+R, a quarter turn; H and V, mirrored across the screen. Nothing while the Trace or Layers panel is
+     * open, whose drawing lies over the picture the file's own way round.
+     */
+    @Subscribe
+    public void turnKey(TurnKey k) {
+        if (tracing || layering) {
+            return;
+        }
+        if (k.quarters() == 0 && shown != null && shown.drawing().isPresent()) {
+            return; // a drawing has no region to read the other way, so its mirror would be a wrong turn (FN-45)
+        }
+        Turn to = k.quarters() > 0 ? turn.clockwise()
+                : k.quarters() < 0 ? turn.counterClockwise()
+                : k.horizontal() ? turn.acrossH() : turn.acrossV();
+        turnTo(to);
+    }
+
     /** View → Zoom In and Zoom Out, a stop as the bar's + and − go, or Actual Size. */
     @Subscribe
     public void lensKey(LensKey k) {
@@ -847,6 +904,7 @@ final class View {
             closeConvert();
             closeLayers();
             closeDetails();
+            turnTo(Turn.UPRIGHT);
             tracing = true;
             ui.tracing(true);
             ui.tracePanel().split(split * 100f);
@@ -983,6 +1041,7 @@ final class View {
         closeTrace();
         closeConvert();
         closeDetails();
+        turnTo(Turn.UPRIGHT);
         layering = true;
         picked = -1;
         ui.layering(true);
@@ -1572,7 +1631,8 @@ final class View {
     /** The zoom at which the picture shown is at its own pixels, one to a layout px; none while nothing is shown. */
     private float own() {
         float fitW = state.lens().fitW();
-        return shown == null || !(fitW > 0f) ? 0f : shown.width() / fitW;
+        // The lens holds the picture as it looks, so turned on its side, its height runs across.
+        return shown == null || !(fitW > 0f) ? 0f : (turn.sideways() ? shown.height() : shown.width()) / fitW;
     }
 
     /**
@@ -1591,11 +1651,13 @@ final class View {
         if (track != null && p != null && p.sound() && track.file().equals(p.path())) {
             return;
         }
+        if (ticking != null) {
+            ticking.cancel();
+            ticking = null;
+        }
         if (track != null) {
             track.close();
             track = null;
-            ticking.cancel();
-            ticking = null;
             heardLength = -1;
         }
         aimed = -1;
@@ -1624,7 +1686,9 @@ final class View {
             track = Sounds.cue(p.path());
             track.volume(muted ? 0f : volume);
             track.play();
-            ticking = timer.every(SOUND_TICK, SoundTick.TOPIC, new SoundTick());
+        }
+        if (player != null || track != null) {
+            ticking = timer.every(PLAY_TICK, PlayTick.TOPIC, new PlayTick());
         }
         sounding = track != null || player != null && p.plays().get().sound();
         ui.seek().visible(player != null);
@@ -1669,11 +1733,18 @@ final class View {
     }
 
     /**
-     * A sound file's time read again ({@link #rehear}), and, once its file is open, a file that never opened said in the
-     * stage's note.
+     * A picture that plays and whose player failed (it would not open, its frames could not be staged, or it stopped
+     * part way): said as a file that is not a picture is, in the stage's note in the picture's place, the picture fading
+     * out as {@link #clear} fades it. Said there because the note is drawn under a picture, not over it, so said over the
+     * frame it stopped on it would not be seen. The failed player is closed, so the picture shown again (left and come
+     * back to) is played again, and plays if what stopped it has gone. Then a sound file's time read again
+     * ({@link #rehear}), and, once its file is open, a file that never opened said in the stage's note.
      */
     @Subscribe
-    public void soundTick(SoundTick t) {
+    public void playTick(PlayTick t) {
+        if (player != null && player.failure() != null) {
+            failedPlaying(player.failure());
+        }
         if (track == null) {
             return;
         }
@@ -1681,6 +1752,32 @@ final class View {
             ui.note(shown.identity() + Ui.DOT + track.failure());
         }
         rehear();
+    }
+
+    /**
+     * The picture playing stopped, for {@code why}: the player closed, its seek track and sound controls gone, the picture
+     * faded out and {@code why} faded in where it was.
+     */
+    private void failedPlaying(String why) {
+        long now = System.nanoTime();
+        player.close();
+        player = null;
+        if (track == null && ticking != null) {
+            // Nothing left to read: a sound file's tick runs on for its own sake.
+            ticking.cancel();
+            ticking = null;
+        }
+        sounding = track != null;
+        ui.seek().visible(track != null && heardLength > 0);
+        ui.sound(sounding);
+        ui.note(shown.identity() + Ui.DOT + why);
+        Toss toss = Toss.crossfade(now, drawnAt(now), state.toss().inOpacity(now));
+        front = 1 - front;
+        ui.layer(front, null, null, null, 0f, 0f, Turn.UPRIGHT);
+        onLayer[front] = null;
+        shades[NOTE] = shades[NOTE].toward(1f, now);
+        state = new Drawing(ui.layer(front), ui.layer(1 - front), state.lens(), toss, state.faded(), state.fade(),
+                state.cells(), state.glide(), List.of(shades), state.compare(), state.peel(), playing());
     }
 
     /**
@@ -1923,14 +2020,49 @@ final class View {
         return fit.heightPercent() / 100f * stageH;
     }
 
+    /** How wide the picture in front looks fitted, turned as it is: what its {@link Lens} holds on the stage. */
+    private float acrossPx(Fit fit) {
+        return fit.acrossPx(stageW, stageH, turn.sideways());
+    }
+
+    /** How tall it looks fitted, turned as it is. */
+    private float downPx(Fit fit) {
+        return fit.downPx(stageW, stageH, turn.sideways());
+    }
+
+    /** Where the picture in front sits on the stage, fitted the way round it is turned. */
+    private Fit fittedTurned(Pictured p) {
+        return Fit.of(p.width(), p.height(), stageW, stageH, p.plays().map(Plays::video).orElse(false),
+                turn.sideways());
+    }
+
+    /**
+     * The picture in front shown {@code to}: turned and mirrored at once, and fitted again the new way round, keeping its
+     * zoom and held where it can be seen. At once because a node's turn is a property of the tree, not a moment of the
+     * frame: {@code Drawn} has no turn to ease (TODO, *Look closely*).
+     */
+    private void turnTo(Turn to) {
+        Pictured p = onLayer[front];
+        if (to.equals(turn) || p == null || shown != p) {
+            return;
+        }
+        turn = to;
+        Fit fit = fittedTurned(p);
+        ui.layer(front, p.feed().orElse(null), p.drawing().orElse(null), p.poster().orElse(null),
+                fit.widthPercent(), fit.heightPercent(), turn);
+        look(state.lens().measured(acrossPx(fit), downPx(fit), stageW, stageH));
+    }
+
     private void refit() {
         for (int i = 0; i < onLayer.length; i++) {
             Pictured p = onLayer[i];
             if (p != null) {
-                Fit fit = fitted(p, stageW, stageH);
+                // The picture going out keeps whichever way it was turned as it goes, fitted upright: it is gone
+                // before a resize could show the difference.
+                Fit fit = i == front ? fittedTurned(p) : fitted(p, stageW, stageH);
                 ui.fit(i, fit.widthPercent(), fit.heightPercent());
                 if (i == front) {
-                    look(state.lens().measured(fitW(fit), fitH(fit), stageW, stageH));
+                    look(state.lens().measured(acrossPx(fit), downPx(fit), stageW, stageH));
                     ui.tracePanel().fit(fit.widthPercent(), fit.heightPercent());
                 }
             }

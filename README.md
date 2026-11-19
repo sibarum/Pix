@@ -53,6 +53,9 @@ does.
 | The wheel, or two fingers on the touchpad | zoom in (up, or spread) or out, about the pointer |
 | Drag | move the picture; it stays where at least a quarter of the window still shows it |
 | 0 | fit the picture again, in the middle. Every picture arrives fitted |
+| R / Shift+R | turn the picture a quarter clockwise / back, fitted again the new way round (View → Rotate Clockwise, ...) |
+| H / V | mirror it left to right / top to bottom, as the screen shows it. A drawing turns but does not mirror yet (H and V do nothing on it). Every picture arrives upright, the Trace and Layers panels put it upright, and nothing is written to the file |
+| S | shuffle the folder (View → Shuffle), or put it back in name order; either way on the picture shown. The caption says *shuffled* while it is, and it stays shuffled from folder to folder until S again, though not yet between runs |
 | Ctrl+O, or a click on the name | open a picture, through the OS's own dialog, starting in the folder open |
 | Ctrl+Shift+O | open a folder, on its first picture. A folder with none says so |
 | F11, or a double click on the picture | full screen, borderless; again to come back, maximized if it was |
@@ -62,7 +65,9 @@ does.
 Every window-wide command is in the keymap, so the framework's *Key bindings…* lists it and the person can change its
 chords.
 
-The folder is in name order, ignoring case, numbers compared as numbers (`IMG_9` before `IMG_10`). Every format
+The folder is in name order, ignoring case, numbers compared as numbers (`IMG_9` before `IMG_10`), unless it is
+shuffled: then in an order its seed alone decides (`Viewer.order`), so a file added while it is shuffled lands somewhere
+among the others without moving them. Every format
 imagelib decodes is shown, at its own aspect and never larger than its own pixels; a file that is not a picture, or will
 not decode, says why in its place. A step throws the new picture in from its side and flings the one before out the
 other way; anything else that appears or goes fades over 150 ms rather than changing in a frame. With motion reduced,

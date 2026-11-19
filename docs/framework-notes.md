@@ -545,3 +545,44 @@ What the framework could do, either of:
   closes it when it stops showing it.
 
 The first matches how video already works, and what any music player on the stack will want.
+
+## FN-43 · A player that failed while staging its feed said nothing, and its thread died 🔬 (fixed upstream)
+
+*Fixed in vexelray-codec, 2026-11-17.* Rasterware's Linux native image was built without the FFM registration for
+`vkCmdBlitImage`, so a video's player failed as it staged its feed (`FeedSlots.<init>`, from `Feed.stageLent`). The
+poster stayed up, the timeline never moved, and nothing was said: `Player.open()` caught a file that would not open,
+and `run()` caught a frame that failed, but the staging between them was in neither, so the throw left both, `failure`
+was never set, the owner was never told, the opened `Playable` (decoder, file and sound device) was never closed, and
+the thread died. The only trace was atchung-probe's uncaught-exception line in the log. Fixed: the staging is caught
+as opening is (`PlayerTest.framesThatCannotBeStagedAreRefusedWithAReasonAndTheFileClosed`, and the same for an
+`Error`). Rasterware's side was its own gap: `View` read a sound file's failure and never a video's; it now reads
+`player.failure()` on the tick it already ran for sound files (`PlayTick`, was `SoundTick`). **What it showed:** an
+exception that kills a thread the framework does not own reaches the log and nobody else. vexelray-framework's
+`docs/plans/problems.md` plans a `Problem` message, with a remedy chosen by whoever caught the failure, and the
+uncaught-exception handler as its backstop.
+
+## FN-44 · A text node later in the tree than a picture's image is drawn under it, not over it 🔬
+
+Wanted (2026-11-17): a video that will not play says why over the frame it stopped on, in the stage's note. The note
+is appended to the stage after the picture's layers, and `TreeRenderer` says submission order is paint order, so it
+should be drawn over them. It is not: `ottermate tree` shows the note laid out in the middle of the stage, with its
+text and its shade at 1, and the screenshot shows only the picture; hiding the picture's layer shows the note where
+the tree says it is. What covered it was the poster, an ordinary image on the layer (the failed player never handed
+a frame over, so the feed was empty), so images are drawn after the tree's text, whatever their order; whether a feed
+is too was not measured. What was done: the failure is said as a file that is not a picture is, in the note in the
+picture's place, the picture faded out as `clear` fades it (`View.failedPlaying`). What it costs: the frame a video stopped on cannot be shown with the reason over it, and
+anything Rasterware would lay over a picture (a caption, a badge) is under it instead. What the framework could do:
+draw images in tree order, as `TreeRenderer`'s javadoc says, or document that they come after text and give a way
+to put a node over them.
+
+## FN-45 · A drawing cannot be mirrored: a node draws an SDG with no region to read the other way 🔬
+
+Wanted (2026-11-18): H and V mirror the picture shown. Turning is `Node.rotate`, for anything a node draws. Mirroring
+has no transform of its own: `Node.scale` and `Drawn.scale` take a positive factor only, and `Drawn.stretch` is
+positive too and stretches the node's own picture, not its children. What does mirror is `Node.image(feed, region)`
+with the region's corners swapped, which `Node.image`'s javadoc names for it; so a still picture, an animation's frames
+and a video's are mirrored that way (`Turn.region`, `Ui.layer`). A drawing is drawn by `Node.sdg`, which takes no
+region, so H and V do nothing on a drawing, since its layer would only be turned: H on a drawing turned a quarter would be a
+half turn of it, not a mirror. What it costs: a drawing cannot be mirrored, and every viewer on the stack wanting a flip writes the
+same region swap and finds the same hole. What the framework could do: a signed scale, or `Node.mirror(boolean x,
+boolean y)` in the visual-transform layer beside `rotate` and `scale`, applied to the subtree whatever it draws.

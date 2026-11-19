@@ -18,6 +18,7 @@ import dev.sibarum.pix.core.Messages.Recalled;
 import dev.sibarum.pix.core.Messages.Release;
 import dev.sibarum.pix.core.Messages.ReleaseThumb;
 import dev.sibarum.pix.core.Messages.Show;
+import dev.sibarum.pix.core.Messages.Shuffle;
 import dev.sibarum.pix.core.Messages.Span;
 import dev.sibarum.pix.core.Messages.Step;
 import dev.sibarum.pix.core.Messages.Thumb;
@@ -47,6 +48,7 @@ import sibarum.atchung.Out;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -89,7 +91,8 @@ import java.util.Optional;
  * as nothing ({@link Clear}). What was held from the folder before is let go as the budget needs the room.
  */
 @Component
-@Hears({WindowOpened.class, Recalled.class, Listed.class, Step.class, Edge.class, Go.class, Span.class, Open.class,
+@Hears({WindowOpened.class, Recalled.class, Listed.class, Step.class, Edge.class, Go.class, Shuffle.class, Span.class,
+        Open.class,
         Picked.class, Pictured.class, Thumbnailed.class, Tracing.class, Traced.class, SaveTrace.class,
         Written.class, Convert.class, SaveRoles.class, SdgWritten.class})
 @Publishes({Recall.class, ListFolder.class, Read.class, ReadThumb.class, PickFile.class, Hold.class, Show.class,
@@ -101,6 +104,9 @@ public final class Viewer {
 
     /** What the caption says of a folder not listed yet. */
     static final String READING_FOLDER = "reading the folder…";
+
+    /** What the caption's place says after the count while the folder is shuffled. */
+    static final String SHUFFLED = " · shuffled";
 
     /** Where reading ahead looks, from the picture wanted, nearest first: the next, the previous, the one after next. */
     static final List<Integer> AHEAD = List.of(1, -1, 2);
@@ -172,10 +178,12 @@ public final class Viewer {
      * @param picking  the dialog asked for and not yet answered
      * @param tracer   what the Trace panel wants traced, and what is being traced
      * @param saving   the picture a file is being written beside, a trace saved or a conversion, if any
+     * @param shuffled the seed the folder is shuffled by ({@link #order}), kept from folder to folder; none, name order
      */
     record State(Optional<Path> folder, List<Path> pictures, boolean listed, int at, Optional<Path> wanted,
                  Optional<Path> reading, Optional<Path> shown, List<Held> held, int radius, List<Path> thumbs,
-                 long picks, Optional<Picking> picking, Tracer tracer, Optional<Path> saving) {
+                 long picks, Optional<Picking> picking, Tracer tracer, Optional<Path> saving,
+                 Optional<Long> shuffled) {
 
         State {
             pictures = List.copyOf(pictures);
@@ -186,66 +194,74 @@ public final class Viewer {
         static State initial() {
             return new State(Optional.empty(), List.of(), false, -1, Optional.empty(), Optional.empty(),
                     Optional.empty(), List.of(), 0, List.of(), 0L, Optional.empty(), Tracer.NONE,
-                    Optional.empty());
+                    Optional.empty(), Optional.empty());
         }
 
         /** In a folder not listed yet, wanting nothing in it so far. */
         State inFolder(Path value) {
             return new State(Optional.of(value), List.of(), false, -1, Optional.empty(), reading, shown, held, radius,
-                    thumbs, picks, picking, tracer, saving);
+                    thumbs, picks, picking, tracer, saving, shuffled);
         }
 
         State listed(List<Path> value, int place) {
             return new State(folder, value, true, place, wanted, reading, shown, held, radius, thumbs, picks, picking,
-                    tracer, saving);
+                    tracer, saving, shuffled);
         }
 
         State wanting(Path value, int place) {
             return new State(folder, pictures, listed, place, Optional.of(value), reading, shown, held, radius,
-                    thumbs, picks, picking, tracer, saving);
+                    thumbs, picks, picking, tracer, saving, shuffled);
         }
 
         State reading(Optional<Path> value) {
             return new State(folder, pictures, listed, at, wanted, value, shown, held, radius, thumbs, picks, picking,
-                    tracer, saving);
+                    tracer, saving, shuffled);
         }
 
         State shown(Optional<Path> value) {
             return new State(folder, pictures, listed, at, wanted, reading, value, held, radius, thumbs, picks,
-                    picking, tracer, saving);
+                    picking, tracer, saving, shuffled);
         }
 
         State held(List<Held> value) {
             return new State(folder, pictures, listed, at, wanted, reading, shown, value, radius, thumbs, picks,
-                    picking, tracer, saving);
+                    picking, tracer, saving, shuffled);
         }
 
         State radius(int value) {
             return new State(folder, pictures, listed, at, wanted, reading, shown, held, value, thumbs, picks,
-                    picking, tracer, saving);
+                    picking, tracer, saving, shuffled);
         }
 
         State thumbs(List<Path> value) {
             return new State(folder, pictures, listed, at, wanted, reading, shown, held, radius, value, picks,
-                    picking, tracer, saving);
+                    picking, tracer, saving, shuffled);
         }
 
         /** Asking for a dialog with the next id, or, with none, no longer asking. */
         State picking(Optional<Picking> value) {
             long ids = value.map(Picking::id).orElse(picks);
             return new State(folder, pictures, listed, at, wanted, reading, shown, held, radius, thumbs, ids, value,
-                    tracer, saving);
+                    tracer, saving, shuffled);
         }
 
         State tracer(Tracer value) {
             return new State(folder, pictures, listed, at, wanted, reading, shown, held, radius, thumbs, picks,
-                    picking, value, saving);
+                    picking, value, saving, shuffled);
         }
 
         /** Writing a file beside {@code value}, a trace's save or a conversion; none, writing nothing. */
         State saving(Optional<Path> value) {
             return new State(folder, pictures, listed, at, wanted, reading, shown, held, radius, thumbs, picks,
-                    picking, tracer, value);
+                    picking, tracer, value, shuffled);
+        }
+
+        /** The folder in {@code order}, at the same picture; {@code by}, shuffled by that seed, or none, by name. */
+        State shuffled(Optional<Long> by) {
+            List<Path> ordered = order(pictures, by);
+            int place = wanted.map(ordered::indexOf).orElse(-1);
+            return new State(folder, ordered, listed, place, wanted, reading, shown, held, radius, thumbs, picks,
+                    picking, tracer, saving, by);
         }
 
         boolean holds(Path p) {
@@ -267,6 +283,7 @@ public final class Viewer {
                 .on(Messages.STEP_TOPIC, b.step("step", Viewer::step))
                 .on(Messages.EDGE_TOPIC, b.step("edge", Viewer::edge))
                 .on(Messages.GO_TOPIC, b.step("go", Viewer::go))
+                .on(Messages.SHUFFLE_TOPIC, b.step("shuffle", Viewer::shuffle))
                 .on(Messages.SPAN_TOPIC, b.step("span", Viewer::span))
                 .on(Messages.OPEN_TOPIC, b.step("open", Viewer::open))
                 .on(Picked.TOPIC, b.step("picked", Viewer::picked))
@@ -315,10 +332,11 @@ public final class Viewer {
         if (s.folder().isEmpty() || !s.folder().get().equals(l.folder())) {
             return s;
         }
-        int place = s.wanted().map(l.pictures()::indexOf).orElse(-1);
-        State next = s.listed(l.pictures(), place);
-        if (next.wanted().isEmpty() && !l.pictures().isEmpty()) {
-            return want(next, l.pictures().getFirst(), 0, out);
+        List<Path> ordered = order(l.pictures(), s.shuffled());
+        int place = s.wanted().map(ordered::indexOf).orElse(-1);
+        State next = s.listed(ordered, place);
+        if (next.wanted().isEmpty() && !ordered.isEmpty()) {
+            return want(next, ordered.getFirst(), 0, out);
         }
         if (next.wanted().isEmpty() && next.shown().isPresent()) {
             out.send(Messages.CLEAR_TOPIC, new Clear());
@@ -346,6 +364,45 @@ public final class Viewer {
         }
         int place = m.last() ? s.pictures().size() - 1 : 0;
         return place == s.at() ? s : want(s, s.pictures().get(place), place, out);
+    }
+
+    /**
+     * S, or View → Shuffle: the folder in an order of {@code seed}'s, or, shuffled already, in name order again. Either
+     * way it stays on the picture shown, which keeps its place in neither; the filmstrip shows the new neighbours and
+     * their thumbnails are read, and what is held past them is let go. Kept on from folder to folder until turned off.
+     */
+    static State shuffle(State s, Shuffle m, Out out) {
+        State next = s.shuffled(s.shuffled().isPresent() ? Optional.empty() : Optional.of(m.seed()));
+        if (!next.listed()) {
+            return next;
+        }
+        caption(next, out);
+        strip(next, out);
+        return advance(letThumbsGo(next, out), out);
+    }
+
+    /**
+     * {@code pictures} in name order, as the folder is listed, or with a seed, in an order that seed alone decides:
+     * each picture placed by a hash of the seed and its name, so the same seed puts a folder listed again, with files
+     * added or gone, in the same order, and a new file lands wherever its hash says.
+     */
+    static List<Path> order(List<Path> pictures, Optional<Long> seed) {
+        List<Path> out = new ArrayList<>(pictures);
+        Comparator<Path> byName = Comparator.comparing(Viewer::name, ListPictures::natural);
+        if (seed.isEmpty()) {
+            out.sort(byName);
+            return out;
+        }
+        long s = seed.get();
+        out.sort(Comparator.<Path>comparingLong(p -> mix(s ^ mix(name(p).hashCode()))).thenComparing(byName));
+        return out;
+    }
+
+    /** SplitMix64's finaliser: every bit of {@code z} spread over all of the result. */
+    private static long mix(long z) {
+        z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
+        z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
+        return z ^ (z >>> 31);
     }
 
     /** A thumbnail clicked: that picture, if it is still in the folder. */
@@ -703,6 +760,9 @@ public final class Viewer {
             place = s.pictures().size() + (s.pictures().size() == 1 ? " picture" : " pictures");
         } else {
             place = (s.at() + 1) + " of " + s.pictures().size();
+        }
+        if (s.shuffled().isPresent() && s.listed() && !s.pictures().isEmpty()) {
+            place += SHUFFLED;
         }
         out.send(Messages.CAPTION_TOPIC, new Caption(name, title, place));
     }

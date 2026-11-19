@@ -1,6 +1,7 @@
 package dev.sibarum.pix;
 
 import dev.vexelray.gui.core.Feed;
+import dev.vexelray.gui.core.ImageRegion;
 import dev.vexelray.gui.core.ImageSdg;
 import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.Node;
@@ -604,13 +605,17 @@ final class Ui {
      * Layer {@code i} shows {@code feed}, laid out {@code widthPercent} by {@code heightPercent} of the stage and centred
      * in it; with none, it shows nothing and holds no feed. With a {@code drawing}, the drawing is drawn instead, sharp at
      * any zoom, and the feed (its poster) is not. With a {@code poster}, a picture that plays, the layer shows nothing of
-     * its own: the poster and, over it, the feed are its two children.
+     * its own: the poster and, over it, the feed are its two children. Shown {@code turn}ed: the layer, children and
+     * all, turned about its centre, and each picture in it read the other way when mirrored. A drawing is not mirrored:
+     * a node draws an SDG with no region to swap (FN-45), and the view sends none.
      */
-    void layer(int i, Feed feed, ImageSdg drawing, Feed poster, float widthPercent, float heightPercent) {
+    void layer(int i, Feed feed, ImageSdg drawing, Feed poster, float widthPercent, float heightPercent, Turn turn) {
         Node n = layers[i];
         boolean plays = feed != null && drawing == null && poster != null;
-        posters[i].image(plays ? poster : null).visible(plays);
-        frames[i].image(plays ? feed : null).visible(plays);
+        ImageRegion region = turn.region();
+        posters[i].image(plays ? poster : null, region).visible(plays);
+        frames[i].image(plays ? feed : null, region).visible(plays);
+        n.rotate(feed == null ? 0f : turn.degrees());
         if (feed == null) {
             n.image((Feed) null).sdg(null).visible(false);
             return;
@@ -618,7 +623,7 @@ final class Ui {
         if (drawing != null) {
             n.image((Feed) null).sdg(drawing).visible(true);
         } else {
-            n.image(plays ? null : feed).sdg(null).visible(true);
+            n.image(plays ? null : feed, region).sdg(null).visible(true);
         }
         place(n, widthPercent, heightPercent);
     }
