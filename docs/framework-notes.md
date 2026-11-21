@@ -618,3 +618,63 @@ conversion at all. The queue makes it likely within minutes, since each video it
 worked around here: the listing is what puts a finished conversion in the filmstrip, and skipping it would only make
 the crash rarer. What the stack could do: find the double free or overrun in the AV1 path (a debug CRT or Application
 Verifier on the loop above shows where), and add that loop to vexelray-codec's tests so it stays fixed.
+
+## FN-47 · A native decoder's crash is the application's, since every decode runs in its process 🔬
+
+Asked 2026-11-21, after FN-46: can decoding run in a process of its own, so a codec that corrupts its heap kills only
+itself, without adding a copy to each frame? Not built and not measured here; this is the case for it, read from the
+code and the plans, for the stack to weigh.
+
+What is wanted: a decoder that dies, by an access violation, a heap corruption (`0xc0000374`, FN-46) or anything else
+native code can do, costs Rasterware one file shown as "would not decode", not the whole run. No `catch` can give that
+(`ReadPicture.safely` says so), and FN-46 shows it is not hypothetical: stepping through a folder of AV1 videos is enough
+to lose the application.
+
+What the stack offers instead: every decode runs in the application's own process, through `ffwrap.dll` under
+`Videos` and `Pictures`, on the offload lane or the `Player`'s thread. There is no way to run it anywhere else.
+
+Why it can be done with no extra copy, read from vexelray-gui's `docs/plans/device-feed.md` (step 3, *Lent*): a
+playing feed already does not let the decoder own its frames. `Feed.stageLent` and `Feed.lend` hand ffmpeg-wrapper's
+`get_buffer2` blocks of the feed's host-visible staging; the decoder writes each frame there, and `FeedSlots.land` copies
+it on the GPU from there into the slot's planes. The CPU copies no byte. What crosses between the decoder and the feed
+besides the pixels is small: which block, the planes' offsets and strides, and the tokens `reclaim` and `letGo` carry.
+So the pixels only need to be in memory both processes map, and the rest can go over a pipe:
+
+- **The lent chunks become shared sections.** The application makes each chunk a pagefile-backed section
+  (`CreateFileMapping`; a `memfd` on Linux), maps it, imports the mapping into Vulkan as the staging buffer
+  (`VK_EXT_external_memory_host`), and duplicates the handle into the decoder's process, which maps the same pages.
+  The decoder writes them as it writes the lent blocks now, and the GPU copies from the same physical pages: one write
+  and one GPU copy, as today. A chunk is already far larger than the import's alignment
+  (`minImportedHostPointerAlignment`, usually 4 KiB). On the CPU side the pages are ordinary cached memory, which is
+  what the lent chunks went out of their way to be (host-cached, as dav1d reads its reference frames back).
+- **The bookkeeping is a few dozen bytes a frame on a pipe**: "a frame in block X, planes at these offsets and
+  strides" one way, "block X reclaimed" the other. A new chunk is a new section and a duplicated handle.
+- **A dead decoder is a closed pipe.** The application keeps the sections mapped, so no page a frame in flight reads is
+  freed under it; every block comes back, as `letGo` brings them back now, with "the producer died" a second cause
+  beside "the producer closed". The worst a decoder gone wrong can do to the shared pages is wrong pixels in a frame.
+- **There is a precedent for the Vulkan half.** `dxgi-bridge`'s `VkInterop` already imports Win32 shared handles into
+  Vulkan (`VK_KHR_external_memory_win32`, and fences as timeline semaphores).
+
+What it costs, and where to doubt it:
+
+- **The application must trust nothing the decoder says.** Every offset, stride and size is checked against its chunk
+  before the copy is recorded. A copy recorded from a corrupt `bufferRowLength` would turn a decoder's crash into a lost
+  device in the application, which is worse than today.
+- **A worker executable**, kept running and started again when it dies, not one per file: a native image or a small C
+  host around `ffwrap.dll`. A JVM started per file would add hundreds of milliseconds to every open.
+- **Portability, not checked.** `VK_EXT_external_memory_host` is on NVIDIA, AMD and Intel on Windows and Linux.
+  Whether MoltenVK has it is not known here; without it the fallback is the decoder decoding into memory of its own
+  and one copy, which is the path a decoder that cannot use lent memory takes already.
+- **Stills gain containment, not copies.** `ReadPicture`'s stills already go through heap arrays and a CPU mip chain
+  into a device-free feed; moving their decode out changes what a crash costs, not how many copies there are. "No copy
+  added per frame" is a question about video and animations.
+- **Decoding on the GPU** (device-feed.md's open question 5) fits the same shape, with a shared texture instead of a
+  section: a D3D11VA texture with an NT handle imports into Vulkan as `VkInterop` imports D3D12's.
+
+Not worked around here: a process boundary in Rasterware would be a second decoder host beside the codec's, and the
+stack is read-only to it. What the stack could do: vexelray-gui's `Feed` lends shareable sections; ffmpeg-wrapper and
+vexelray-codec run the decoder in a worker with the protocol above; the `Player` and `Videos.poster` talk to the
+worker instead of calling the decoder. The question to settle first is where the boundary sits: the worker owning the
+whole `Footage` (its seeking and cache), which crosses least, or the decode alone, with the player asking for each
+frame, which is simpler to start again in the middle of a video. FN-46's loop, run against the worker, is the witness:
+the worker dies and is started again, and the application goes on.
