@@ -672,9 +672,62 @@ What it costs, and where to doubt it:
   section: a D3D11VA texture with an NT handle imports into Vulkan as `VkInterop` imports D3D12's.
 
 Not worked around here: a process boundary in Rasterware would be a second decoder host beside the codec's, and the
-stack is read-only to it. What the stack could do: vexelray-gui's `Feed` lends shareable sections; ffmpeg-wrapper and
-vexelray-codec run the decoder in a worker with the protocol above; the `Player` and `Videos.poster` talk to the
-worker instead of calling the decoder. The question to settle first is where the boundary sits: the worker owning the
-whole `Footage` (its seeking and cache), which crosses least, or the decode alone, with the player asking for each
-frame, which is simpler to start again in the middle of a video. FN-46's loop, run against the worker, is the witness:
-the worker dies and is started again, and the application goes on.
+stack is read-only to it.
+
+### Where the boundary sits (settled 2026-11-21)
+
+The author's call: the worker owns all of playback. The rest was left to engineering judgement, on the condition of no
+shortcuts and APIs kept clean. Read from vexelray-codec's `Player` (its public surface, `open`, `once` and `lender`) and
+device-feed.md:
+
+1. **The worker owns everything native.** A playing video whole: what the `Player`'s thread does now, so `Playable`,
+   `Footage`, seeking, pacing, its sound, and the sound's clock, which A/V sync needs on the same side as the frames.
+   And every one-off native decode: `Videos.poster`, `Videos.probe`, `Sounds.probe`, and any image codec that calls
+   native code. A decoder written in Java stays in the application: it cannot corrupt the native heap, and moving it
+   would only add a copy.
+2. **The application keeps what is drawn**: the feed, its slots, the landing and its mips, and every transform (fit,
+   zoom, turn, mirror, the window's resize), applied by the canvas on every display frame. Sent to the decoder instead,
+   a zoom would change at the video's rate, not the display's, a pipe's trip and a frame late; a paused video would
+   need its frame scaled again for each step of a gesture; swscale, which device-feed step 3 took off the decoder,
+   would come back; a feed's slots are one size, so each resize would be a new feed and new lent memory; and above
+   1:1 the GPU samples the frame anyway.
+3. **What callers see does not change.** `Player` keeps its public surface (`play`, `pause`, `toggle`, `hold`, `seek`,
+   `step`, `loop`, `volume`, `muted`, `compression`, the readouts, `heard`, the `changed` callback, `close`), and
+   `Videos`, `Sounds` and `Pictures` keep their signatures and return the same records. No `RemotePlayer`, no flag to
+   choose: the `Player` becomes the application's end of a playback in the worker, its readouts a snapshot the worker
+   sends whenever `changed` fires now. The package-private constructor on a test's clock and frames stays, so the
+   pacing is still tested in-process.
+4. **No in-process fallback.** A missing or unlaunchable worker fails at startup, with what is missing named, as a
+   missing `ffwrap.dll` would. A silent fallback would hide the loss of the one thing the worker is for.
+5. **The feed's producer half crosses as messages, its memory as sections.** The `Player`'s thread calls, now:
+   `take`, `handOver`, `time`, `drop`, `stageLent`, `lend`, `chunk`, `reclaim`, `letGo`. In the application, one
+   thread per playback reads the pipe and makes those calls on the feed, so the feed still has one producer thread and
+   its contract does not change. `take` is a request and a reply: microseconds on a local pipe, and the worker decodes
+   ahead, so it is never on the frame's path. `lend` answers with a new section's handle, duplicated into the worker.
+   `heard`'s meter samples come back in a small shared ring of their own.
+6. **Times cross with a measured offset.** `feed.time` is given in the application's `System.nanoTime`. Both
+   processes' clocks are probably the same one (QPC, `CLOCK_MONOTONIC`), but nothing promises it, so the handshake
+   measures the offset across a round trip and every time the worker sends is corrected by it, good to half a trip.
+7. **Nothing from the worker is trusted.** Each hand-over's token, offsets and strides are checked against its chunk
+   and the staged `PlaneLayout` before the slot is handed over. One that fails is a broken worker, ended as a dead
+   one is (8), never a copy recorded.
+8. **A worker per playback, and one for one-off decodes.** A playback's crash then costs that video and nothing
+   else; a native image starts in tens of milliseconds, behind the poster already on screen. When a playback's worker
+   dies, the `Player` lets go of every token, starts a new one at `position()`, and plays on. If that one dies too,
+   within a few seconds of the same place, the video stays stopped with `failure` saying why, rather than looping
+   through crashes. When the one-off worker dies, a fresh one takes each request that was in flight again, one at a
+   time, so the request that kills it alone is the one answered with no picture, and the rest are answered as usual.
+9. **Not in the first step: a decode size from what is shown.** Decoding an 8K video smaller for a small window
+   changes the frames' size, so the feed's, and FFmpeg's `lowres` does it for some older codecs and not for AV1 or HEVC.
+   Worth its own step later (`Player.shownAt(width, height)`, debounced, changing what decoding costs and never what
+   is drawn), measured against decoding at full size.
+10. **Handles are passed natively.** Windows: `DuplicateHandle` into the worker, with the pipe saying which is which.
+    Linux: `SCM_RIGHTS` on a Unix socket, which Java's own `UnixDomainSocketAddress` channels cannot send, so a
+    Panama call to `sendmsg`. macOS: to be checked, along with whether MoltenVK imports host memory; if it does not, a
+    Metal buffer made over the section's pages without a copy is what it would rest on, not a CPU copy.
+
+Where each piece goes: vexelray-gui's `Feed` lends sections (allocating, importing, the handle each chunk is shared
+by); ffmpeg-wrapper builds the worker executable beside `ffwrap.dll`; vexelray-codec owns the protocol, the worker's
+main, the `Player`'s application end and the one-off client behind `Videos`, `Sounds` and `Pictures`; the installer
+ships the worker. Rasterware changes nothing but its packaging. FN-46's loop, run against the worker, is the witness:
+the worker dies, a new one is started, and the application goes on.
