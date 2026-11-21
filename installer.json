@@ -59,6 +59,7 @@
           { "extension": ".ogv", "description": "Ogg Video", "contentType": "video/ogg", "icon": "pix-gui/target/generated-rc/file-video.ico" }
         ]
       },
+      { "name": "vexelray-decoder", "source": "pix-gui/target/vexelray-decoder.exe" },
       {
         "name": "pix-ffmpeg",
         "source": "pix-gui/target/pix-ffmpeg-windows-x86_64.zip",

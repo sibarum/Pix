@@ -298,6 +298,32 @@
                                 <overWriteSnapshots>true</overWriteSnapshots>
                             </configuration>
                         </execution>
+                        <!-- The decoder worker beside the executable: every native decode and every video's playback
+                             runs in vexelray-decoder.exe, a process of its own, so a decoder that crashes costs one
+                             file and not the application (FN-47). A native image looks for it beside itself and
+                             finds the ffmpeg folder from there as this executable does. Without it a native build
+                             decodes nothing ("the decoder worker is missing" in the log). A JVM run needs none: its
+                             worker is a JVM on the same class path. -->
+                        <execution>
+                            <id>decoder-worker-beside</id>
+                            <phase>prepare-package</phase>
+                            <goals><goal>copy</goal></goals>
+                            <configuration>
+                                <artifactItems>
+                                    <artifactItem>
+                                        <groupId>dev.vexelray.codec</groupId>
+                                        <artifactId>vexelray-codec-worker</artifactId>
+                                        <version>${vexelray-codec.version}</version>
+                                        <type>exe</type>
+                                        <classifier>windows-x86_64</classifier>
+                                        <destFileName>vexelray-decoder.exe</destFileName>
+                                    </artifactItem>
+                                </artifactItems>
+                                <outputDirectory>${project.build.directory}</outputDirectory>
+                                <overWriteReleases>true</overWriteReleases>
+                                <overWriteSnapshots>true</overWriteSnapshots>
+                            </configuration>
+                        </execution>
                         <!-- imagelib's static library and its link arguments, which the native image links in
                              (imagelib.static.dir, read by build-native): imagelib-wrapper-windows's static jar, at the
                              version the build resolved, unpacked into target/imagelib-static. From Maven, so no

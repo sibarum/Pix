@@ -59,10 +59,14 @@ The v0.2 port starts from the template, and Pix 0.1's features come back one sli
 
 ## Waiting on the stack
 
-- [ ] **An AV1 video read again and again takes Rasterware down** (FN-46): its poster, read for the stage and the
-      filmstrip, corrupts the native heap after a few dozen reads. A queue of several videos hits it within minutes,
-      since each one written is listed and read. Then see two videos made one after the other, which slice 1 of the
-      queue has not been seen doing.
+- [ ] **Two videos converted one after the other, seen live** (FN-46). The AV1 poster that corrupted the heap now
+      decodes in the decoder worker (FN-47), so it costs a worker, not Rasterware; the corruption itself was not
+      reproduced and is not known to be fixed. Slice 1 of the queue has still not been seen making two in a row.
+- [ ] **A crash still reaches Rasterware from**: a sound file's `Track` (`Sounds.cue`), which still decodes in its
+      process, and a decoder that hangs rather than crashes, which nothing times out (vexelray-codec's
+      `docs/decoder-worker.md`).
+- [ ] **The Linux build decodes nothing**: it looks for `vexelray-decoder` beside `pix`, and no Linux worker is built
+      or shipped yet (its descriptor passing is not written). The Linux profile and `installer.json` add it when it is.
 
 - [ ] **Sound files, the rest.** They are listed and play, with Space, the arrows, the volume and the seek track.
       Waiting on the stack: the seek track on Linux, whose ffmpeg-wrapper natives predate the length (vexelray-codec's
