@@ -731,3 +731,14 @@ by); ffmpeg-wrapper builds the worker executable beside `ffwrap.dll`; vexelray-c
 main, the `Player`'s application end and the one-off client behind `Videos`, `Sounds` and `Pictures`; the installer
 ships the worker. Rasterware changes nothing but its packaging. FN-46's loop, run against the worker, is the witness:
 the worker dies, a new one is started, and the application goes on.
+
+**Built upstream 2026-11-21** (vexelray-codec's `docs/decoder-worker.md` has what and how): sections and their import
+in vexelray and vexelray-gui, the protocol, one-off decodes and a worker per playback in vexelray-codec, and the
+worker executable built there too, not in ffmpeg-wrapper, since it runs codec code above ffmpeg-wrapper. Rasterware's
+part: `pix-gui`'s native builds copy `vexelray-decoder.exe` beside the executable from the codec's Maven artifact
+(`decoder-worker-beside`), and `installer.json` ships it. *Seen* in `pix-debug.exe`, driven by ottermate: an H.264
+MP4, a VP9 WebM and a GIF each shown with a playback worker of its own and one worker for every one-off decode, frames
+from the worker on screen while playing and after a paused step a second on. One thing a script must know: `settle`
+answers before a frame the worker has yet to send, so a step's picture is shot after waiting for it, not after
+`settle`. *Not yet:* a crash seen from Rasterware's side (the codec's witnesses kill workers; none was killed here),
+Linux, which has no worker, and a `Track` and a hung decoder, still the application's (TODO).
