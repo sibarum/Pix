@@ -31,6 +31,11 @@ import dev.sibarum.pix.core.Messages.Tracing;
 import dev.sibarum.pix.core.Messages.WriteTrace;
 import dev.sibarum.pix.core.Messages.Convert;
 import dev.sibarum.pix.core.Messages.WriteCopy;
+import dev.sibarum.pix.core.Messages.Conversion;
+import dev.sibarum.pix.core.Messages.ConvertQueue;
+import dev.sibarum.pix.core.Messages.Converted;
+import dev.sibarum.pix.core.Messages.QueueAct;
+import dev.sibarum.pix.core.Messages.Stage;
 import dev.sibarum.pix.core.Messages.SaveRoles;
 import dev.sibarum.pix.core.Messages.WriteRoles;
 import dev.sibarum.pix.core.Messages.SdgWritten;
@@ -94,10 +99,10 @@ import java.util.Optional;
 @Hears({WindowOpened.class, Recalled.class, Listed.class, Step.class, Edge.class, Go.class, Shuffle.class, Span.class,
         Open.class,
         Picked.class, Pictured.class, Thumbnailed.class, Tracing.class, Traced.class, SaveTrace.class,
-        Written.class, Convert.class, SaveRoles.class, SdgWritten.class})
+        Written.class, Convert.class, Converted.class, QueueAct.class, SaveRoles.class, SdgWritten.class})
 @Publishes({Recall.class, ListFolder.class, Read.class, ReadThumb.class, PickFile.class, Hold.class, Show.class,
         Clear.class, Release.class, HoldThumb.class, ReleaseThumb.class, Caption.class, Filmstrip.class, Trace.class,
-        WriteTrace.class, WriteCopy.class, WriteRoles.class})
+        WriteTrace.class, WriteCopy.class, WriteRoles.class, ConvertQueue.class})
 public final class Viewer {
 
     static final int CAPACITY = 64;
@@ -162,6 +167,46 @@ public final class Viewer {
     }
 
     /**
+     * A file to write that had to wait for the one being written: the picture it is written beside or over, and how it
+     * is asked for. A trace's save and a drawing's roles are each one; the person waits on them in their panel, so they go
+     * before the queue's next conversion.
+     */
+    interface Waiting {
+
+        Path picture();
+
+        void send(Out out);
+    }
+
+    /** A trace's save, waiting. */
+    record TraceWaiting(WriteTrace write) implements Waiting {
+
+        @Override
+        public Path picture() {
+            return write.path();
+        }
+
+        @Override
+        public void send(Out out) {
+            out.send(Messages.WRITE_TRACE_TOPIC, write);
+        }
+    }
+
+    /** A drawing's roles, waiting. */
+    record RolesWaiting(WriteRoles write) implements Waiting {
+
+        @Override
+        public Path picture() {
+            return write.path();
+        }
+
+        @Override
+        public void send(Out out) {
+            out.send(Messages.WRITE_ROLES_TOPIC, write);
+        }
+    }
+
+    /**
      * Everything the viewer knows, in one value.
      *
      * @param folder   the folder stepped through, once known
@@ -179,11 +224,14 @@ public final class Viewer {
      * @param tracer   what the Trace panel wants traced, and what is being traced
      * @param saving   the picture a file is being written beside, a trace saved or a conversion, if any
      * @param shuffled the seed the folder is shuffled by ({@link #order}), kept from folder to folder; none, name order
+     * @param queue    the conversions queued, under way and done (docs/convert-queue.md)
+     * @param waiting  a trace's save or a drawing's roles asked for while another file was being written: written next,
+     *                 before the queue's next conversion
      */
     record State(Optional<Path> folder, List<Path> pictures, boolean listed, int at, Optional<Path> wanted,
                  Optional<Path> reading, Optional<Path> shown, List<Held> held, int radius, List<Path> thumbs,
                  long picks, Optional<Picking> picking, Tracer tracer, Optional<Path> saving,
-                 Optional<Long> shuffled) {
+                 Optional<Long> shuffled, ConvertQueue queue, Optional<Waiting> waiting) {
 
         State {
             pictures = List.copyOf(pictures);
@@ -194,66 +242,66 @@ public final class Viewer {
         static State initial() {
             return new State(Optional.empty(), List.of(), false, -1, Optional.empty(), Optional.empty(),
                     Optional.empty(), List.of(), 0, List.of(), 0L, Optional.empty(), Tracer.NONE,
-                    Optional.empty(), Optional.empty());
+                    Optional.empty(), Optional.empty(), ConvertQueue.EMPTY, Optional.empty());
         }
 
         /** In a folder not listed yet, wanting nothing in it so far. */
         State inFolder(Path value) {
             return new State(Optional.of(value), List.of(), false, -1, Optional.empty(), reading, shown, held, radius,
-                    thumbs, picks, picking, tracer, saving, shuffled);
+                    thumbs, picks, picking, tracer, saving, shuffled, queue, waiting);
         }
 
         State listed(List<Path> value, int place) {
             return new State(folder, value, true, place, wanted, reading, shown, held, radius, thumbs, picks, picking,
-                    tracer, saving, shuffled);
+                    tracer, saving, shuffled, queue, waiting);
         }
 
         State wanting(Path value, int place) {
             return new State(folder, pictures, listed, place, Optional.of(value), reading, shown, held, radius,
-                    thumbs, picks, picking, tracer, saving, shuffled);
+                    thumbs, picks, picking, tracer, saving, shuffled, queue, waiting);
         }
 
         State reading(Optional<Path> value) {
             return new State(folder, pictures, listed, at, wanted, value, shown, held, radius, thumbs, picks, picking,
-                    tracer, saving, shuffled);
+                    tracer, saving, shuffled, queue, waiting);
         }
 
         State shown(Optional<Path> value) {
             return new State(folder, pictures, listed, at, wanted, reading, value, held, radius, thumbs, picks,
-                    picking, tracer, saving, shuffled);
+                    picking, tracer, saving, shuffled, queue, waiting);
         }
 
         State held(List<Held> value) {
             return new State(folder, pictures, listed, at, wanted, reading, shown, value, radius, thumbs, picks,
-                    picking, tracer, saving, shuffled);
+                    picking, tracer, saving, shuffled, queue, waiting);
         }
 
         State radius(int value) {
             return new State(folder, pictures, listed, at, wanted, reading, shown, held, value, thumbs, picks,
-                    picking, tracer, saving, shuffled);
+                    picking, tracer, saving, shuffled, queue, waiting);
         }
 
         State thumbs(List<Path> value) {
             return new State(folder, pictures, listed, at, wanted, reading, shown, held, radius, value, picks,
-                    picking, tracer, saving, shuffled);
+                    picking, tracer, saving, shuffled, queue, waiting);
         }
 
         /** Asking for a dialog with the next id, or, with none, no longer asking. */
         State picking(Optional<Picking> value) {
             long ids = value.map(Picking::id).orElse(picks);
             return new State(folder, pictures, listed, at, wanted, reading, shown, held, radius, thumbs, ids, value,
-                    tracer, saving, shuffled);
+                    tracer, saving, shuffled, queue, waiting);
         }
 
         State tracer(Tracer value) {
             return new State(folder, pictures, listed, at, wanted, reading, shown, held, radius, thumbs, picks,
-                    picking, value, saving, shuffled);
+                    picking, value, saving, shuffled, queue, waiting);
         }
 
         /** Writing a file beside {@code value}, a trace's save or a conversion; none, writing nothing. */
         State saving(Optional<Path> value) {
             return new State(folder, pictures, listed, at, wanted, reading, shown, held, radius, thumbs, picks,
-                    picking, tracer, value, shuffled);
+                    picking, tracer, value, shuffled, queue, waiting);
         }
 
         /** The folder in {@code order}, at the same picture; {@code by}, shuffled by that seed, or none, by name. */
@@ -261,7 +309,17 @@ public final class Viewer {
             List<Path> ordered = order(pictures, by);
             int place = wanted.map(ordered::indexOf).orElse(-1);
             return new State(folder, ordered, listed, place, wanted, reading, shown, held, radius, thumbs, picks,
-                    picking, tracer, saving, by);
+                    picking, tracer, saving, by, queue, waiting);
+        }
+
+        State queue(ConvertQueue value) {
+            return new State(folder, pictures, listed, at, wanted, reading, shown, held, radius, thumbs, picks,
+                    picking, tracer, saving, shuffled, value, waiting);
+        }
+
+        State waiting(Optional<Waiting> value) {
+            return new State(folder, pictures, listed, at, wanted, reading, shown, held, radius, thumbs, picks,
+                    picking, tracer, saving, shuffled, queue, value);
         }
 
         boolean holds(Path p) {
@@ -293,6 +351,8 @@ public final class Viewer {
                 .on(Messages.TRACED_TOPIC, b.step("traced", Viewer::traced))
                 .on(Messages.SAVE_TRACE_TOPIC, b.step("save trace", Viewer::saveTrace))
                 .on(Messages.CONVERT_TOPIC, b.step("convert", Viewer::convert))
+                .on(Messages.CONVERTED_TOPIC, b.step("converted", Viewer::converted))
+                .on(Messages.QUEUE_ACT_TOPIC, b.step("queue act", Viewer::act))
                 .on(Messages.SAVE_ROLES_TOPIC, b.step("save roles", Viewer::saveRoles))
                 .on(Messages.WRITTEN_TOPIC, b.step("trace written", Viewer::written))
                 .on(Messages.SDG_WRITTEN_TOPIC, b.step("drawing written", Viewer::drawingWritten));
@@ -491,48 +551,79 @@ public final class Viewer {
         return traceNext(s.tracer(s.tracer().out(Optional.empty())), out);
     }
 
-    /** Save the trace wanted beside its picture, at full quality. One save at a time; nothing wanted, nothing saved. */
+    /**
+     * Save the trace wanted beside its picture, at full quality. One file is written at a time: with another being
+     * written, it waits and goes next. Nothing wanted, nothing saved.
+     */
     static State saveTrace(State s, SaveTrace m, Out out) {
         Optional<Trace> wanted = s.tracer().wanted();
-        if (wanted.isEmpty() || s.saving().isPresent()) {
+        if (wanted.isEmpty() || savingOwn(s)) {
             return s;
         }
-        out.send(Messages.WRITE_TRACE_TOPIC, new WriteTrace(wanted.get().path(), wanted.get().settings()));
-        return s.saving(Optional.of(wanted.get().path()));
+        WriteTrace w = new WriteTrace(wanted.get().path(), wanted.get().settings());
+        return free(s.waiting(Optional.of(new TraceWaiting(w))), out);
     }
 
     /**
-     * Write a picture beside itself in another format (docs/convert.md). One file written at a time, a trace's save or a
-     * conversion: a second Save while one is out is ignored.
+     * Queue a picture's conversion (docs/convert-queue.md), unless the same one is waiting or under way; it starts at
+     * once if nothing is being written and the queue is not paused.
      */
     static State convert(State s, Convert m, Out out) {
-        if (s.saving().isPresent()) {
-            return s;
-        }
-        out.send(Messages.WRITE_COPY_TOPIC, new WriteCopy(m.path(), m.to(), m.background()));
-        return s.saving(Optional.of(m.path()));
+        ConvertQueue q = s.queue().add(m);
+        return q.equals(s.queue()) ? s : free(queued(s, q, out), out);
     }
 
     /**
-     * A file written beside a picture, a drawing traced or a conversion: its folder listed again and the file wanted, as
-     * a picture opened is; the picture from before stays shown until it is. Not written, the view says why, and nothing
-     * else changes.
+     * A conversion answered: done, with its file, or failed, with why. The folder shown is listed again if the file is
+     * in it, so it is among the pictures, but the person stays where they are. Then the next file is written.
+     */
+    static State converted(State s, Converted m, Out out) {
+        Optional<Conversion> running = s.queue().running();
+        if (running.isEmpty() || running.get().id() != m.id()) {
+            return s;
+        }
+        Stage stage = m.file().isPresent() ? Stage.DONE : Stage.FAILED;
+        State next = queued(s.saving(Optional.empty()),
+                s.queue().with(m.id(), i -> i.at(stage, m.file(), m.why())), out);
+        Optional<Path> folder = m.file().map(Path::getParent);
+        if (folder.isPresent() && folder.equals(s.folder())) {
+            out.send(Messages.LIST_FOLDER_TOPIC, new ListFolder(folder.get()));
+        }
+        return free(next, out);
+    }
+
+    /** A press in the queue: paused, resumed, retried, removed, cleared; or a conversion's file shown with its folder. */
+    static State act(State s, QueueAct m, Out out) {
+        ConvertQueue q = m.act().on(s.queue(), m.id());
+        State next = q.equals(s.queue()) ? s : queued(s, q, out);
+        if (m.act().shows()) {
+            Optional<Path> file = s.queue().find(m.id()).flatMap(Conversion::file);
+            if (file.isPresent() && file.get().getParent() != null) {
+                next = recalled(next, new Recalled(file.get().getParent(), file), out);
+            }
+        }
+        return free(next, out);
+    }
+
+    /**
+     * A file written beside a picture, a drawing traced, or over it, its roles: its folder listed again and the file
+     * wanted, as a picture opened is; the picture from before stays shown until it is. Not written, the view says why,
+     * and nothing else changes. Then the next file is written.
      */
     static State written(State s, Written m, Out out) {
-        if (!s.saving().equals(Optional.of(m.picture()))) {
+        if (!s.saving().equals(Optional.of(m.picture())) || s.queue().running().isPresent()) {
             return s;
         }
         State next = s.saving(Optional.empty());
         if (m.file().isEmpty() || m.file().get().getParent() == null) {
-            return next;
+            return free(next, out);
         }
         if (m.file().get().equals(m.picture())) {
-            return readAgain(next, m.picture(), out);
+            return free(readAgain(next, m.picture(), out), out);
         }
-        return recalled(next, new Recalled(m.file().get().getParent(), m.file()), out);
+        return free(recalled(next, new Recalled(m.file().get().getParent(), m.file()), out), out);
     }
 
-    /** Save a drawing's roles into it, in place. One file written at a time, as {@link #convert} says. */
     /**
      * A drawing made by hand was saved (docs/sdg-editor.md): shown among its folder's pictures, as a picture opened is.
      * None saved, nothing changes.
@@ -544,12 +635,49 @@ public final class Viewer {
         return recalled(s, new Recalled(m.file().get().getParent(), m.file()), out);
     }
 
+    /** Save a drawing's roles into it, in place. One file written at a time, as {@link #saveTrace} says. */
     static State saveRoles(State s, SaveRoles m, Out out) {
+        if (savingOwn(s)) {
+            return s;
+        }
+        return free(s.waiting(Optional.of(new RolesWaiting(new WriteRoles(m.path(), m.roles())))), out);
+    }
+
+    /**
+     * Whether a trace's save or a drawing's roles is being written or waits to be: a panel's Save, of which there is one
+     * at a time, so a second press is nothing.
+     */
+    private static boolean savingOwn(State s) {
+        return s.waiting().isPresent() || s.saving().isPresent() && s.queue().running().isEmpty();
+    }
+
+    /** The queue as it is now, said to the view. */
+    private static State queued(State s, ConvertQueue q, Out out) {
+        out.send(Messages.CONVERT_QUEUE_TOPIC, q);
+        return s.queue(q);
+    }
+
+    /**
+     * With nothing being written, write what is next: a panel's save that waited, or else the queue's first waiting
+     * conversion, unless it is paused.
+     */
+    private static State free(State s, Out out) {
         if (s.saving().isPresent()) {
             return s;
         }
-        out.send(Messages.WRITE_ROLES_TOPIC, new WriteRoles(m.path(), m.roles()));
-        return s.saving(Optional.of(m.path()));
+        if (s.waiting().isPresent()) {
+            Waiting w = s.waiting().get();
+            w.send(out);
+            return s.waiting(Optional.empty()).saving(Optional.of(w.picture()));
+        }
+        Optional<Conversion> next = s.queue().next();
+        if (next.isEmpty()) {
+            return s;
+        }
+        Conversion c = next.get();
+        out.send(Messages.WRITE_COPY_TOPIC, new WriteCopy(c.id(), c.path(), c.to(), c.background()));
+        return queued(s.saving(Optional.of(c.path())),
+                s.queue().with(c.id(), i -> i.at(Stage.RUNNING, Optional.empty(), "")), out);
     }
 
     /**

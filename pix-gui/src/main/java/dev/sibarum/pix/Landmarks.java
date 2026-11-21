@@ -81,12 +81,26 @@ final class Landmarks {
 
     /**
      * The format badge at the start of the bar, which opens the Convert panel (docs/convert.md); the panel, a tile per
-     * format ({@code convert.png}, {@code convert.sdg}), why a save failed, and Save.
+     * format ({@code convert.png}, {@code convert.sdg}), Add to queue, and Close.
      */
     static final String FORMAT = "bar.format";
     static final String CONVERT_PANEL = "convert";
-    static final String CONVERT_STATUS = "convert.status";
     static final String CONVERT_SAVE = "convert.save";
+    static final String CONVERT_CLOSE = "convert.close";
+    /**
+     * The queue (docs/convert-queue.md): how many are done, Pause or Resume, a row per conversion shown
+     * ({@code convert.row.0} and on, each with {@code .first}, Show or Retry, and {@code .remove}), Retry failed and Clear
+     * done.
+     */
+    static final String CONVERT_QUEUE = "convert.queue";
+    static final String CONVERT_QUEUE_DONE = "convert.queue.done";
+    static final String CONVERT_PAUSE = "convert.pause";
+    static final String CONVERT_RETRY_FAILED = "convert.retry-failed";
+    static final String CONVERT_CLEAR_DONE = "convert.clear-done";
+
+    static String convertRow(int i) {
+        return CONVERT_PANEL + ".row." + i;
+    }
     /** The background a transparent picture made a video is laid on: its hex, which opens the picker. */
     static final String CONVERT_BACKGROUND = "convert.background";
     static final String CONVERT_PICKER = "convert.picker";

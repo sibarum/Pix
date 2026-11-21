@@ -33,6 +33,9 @@ import dev.sibarum.pix.core.Messages.Span;
 import dev.sibarum.pix.core.Messages.Step;
 import dev.sibarum.pix.core.Messages.Thumb;
 import dev.sibarum.pix.core.Messages.Convert;
+import dev.sibarum.pix.core.Messages.Act;
+import dev.sibarum.pix.core.Messages.ConvertQueue;
+import dev.sibarum.pix.core.Messages.QueueAct;
 import dev.sibarum.pix.core.Messages.Format;
 import dev.sibarum.pix.core.Messages.SaveRoles;
 import dev.sibarum.pix.core.Messages.SaveTrace;
@@ -231,6 +234,10 @@ final class View {
     private boolean converting;
     private Format chosen = Format.PNG;
     private final Sender<Convert> convertOut;
+    /** The queue as the viewer last said it, the first of it the panel shows, and the sender a press in it asks with. */
+    private ConvertQueue queue = ConvertQueue.EMPTY;
+    private int queueFrom;
+    private final Sender<QueueAct> queueAct;
     /** What a transparent picture made a video is laid on, {@code 0xRRGGBB}, kept between pictures; its picker open. */
     private int background = Messages.BLACK;
     private boolean picking;
@@ -363,7 +370,7 @@ final class View {
     View(Gui gui, Keymap keys, Ui ui, Sender<Step> step, Sender<Edge> edge, Sender<Go> go, Sender<Span> span,
          Sender<Open> open, Sender<WindowCommand> window, Sender<FitKey> fitKey, Sender<ZoomKey> zoomKey,
          Sender<EscKey> escKey, Sender<TraceKey> traceKey, Sender<Tracing> tracingOut, Sender<SaveTrace> saveTrace,
-         Sender<ConvertKey> convertKey, Sender<Convert> convertOut, Sender<LayersKey> layersKey,
+         Sender<ConvertKey> convertKey, Sender<Convert> convertOut, Sender<QueueAct> queueAct, Sender<LayersKey> layersKey,
          Sender<SaveRoles> saveRolesOut, Sender<DetailsKey> detailsKey, Sender<PlayKey> playKey,
          Sender<LensKey> lensKey, Sender<FrameKey> frameKey, Sender<ArrowKey> arrowKey, Sender<VolumeKey> volumeKey,
          Sender<MuteKey> muteKey, Sender<TurnKey> turnKey, Sender<ShuffleKey> shuffleKey, Sender<Shuffle> shuffle,
@@ -372,6 +379,7 @@ final class View {
         this.timer = timer;
         this.saveRolesOut = saveRolesOut;
         this.convertOut = convertOut;
+        this.queueAct = queueAct;
         this.gui = gui;
         this.ui = ui;
         this.tracingOut = tracingOut;
@@ -653,8 +661,13 @@ final class View {
             retrace();
             compare();
         }
-        closeConvert();
         ui.convertPanel().format(badge(p));
+        if (converting) {
+            // The panel stays open through the folder: its top half follows the picture shown, the queue stays.
+            picking = false;
+            chosen = firstChoice();
+            paintConvert();
+        }
         ui.kind(traceable(p), p.drawing().isPresent());
         if (informing) {
             paintDetails();
@@ -687,8 +700,10 @@ final class View {
                 state.cells(), state.glide(), List.of(shades), state.compare(), state.peel(), null);
         closeLetGo();
         closeTrace();
-        closeConvert();
         ui.convertPanel().format("");
+        if (converting) {
+            paintConvert();
+        }
         closeLayers();
         ui.kind(false, false);
         closeDetails();
@@ -877,6 +892,16 @@ final class View {
             saveRolesOut.send(new SaveRoles(shown.path(), roles));
         } else if (p.button().equals(ui.convertPanel().saveAddress())) {
             convertSave();
+        } else if (p.button().equals(ui.convertPanel().closeAddress())) {
+            closeConvert();
+        } else if (p.button().equals(ui.convertPanel().pauseAddress())) {
+            queueAct.send(new QueueAct(queue.paused() ? Act.RESUME : Act.PAUSE));
+        } else if (p.button().equals(ui.convertPanel().retryFailedAddress())) {
+            queueAct.send(new QueueAct(Act.RETRY_FAILED));
+        } else if (p.button().equals(ui.convertPanel().clearDoneAddress())) {
+            queueAct.send(new QueueAct(Act.CLEAR_DONE));
+        } else if (queueRow(p.button())) {
+            return;
         } else if (p.button().equals(ui.convertPanel().backgroundAddress()) && converting) {
             picking = !picking;
             paintConvert();
@@ -976,10 +1001,6 @@ final class View {
             if (m.file().isEmpty()) {
                 ui.layersPanel().status(m.why());
             }
-        }
-        if (converting) {
-            paintConvert();
-            ui.convertPanel().status(m.file().isEmpty() ? m.why() : "");
         }
     }
 
@@ -1229,16 +1250,19 @@ final class View {
         }
     }
 
-    // ------------------------------------------------------------------ converting (docs/convert.md)
+    // ------------------------------------------------------------------ converting (docs/convert.md, convert-queue.md)
 
-    /** C, or the format badge: the Convert panel opened on the picture shown, or closed. */
+    /**
+     * C, or the format badge: the Convert panel opened on the picture shown, or closed. With a queue it opens on any
+     * picture, or none, so the queue can be looked after.
+     */
     @Subscribe
     public void convertKey(ConvertKey k) {
         if (converting) {
             closeConvert();
             return;
         }
-        if (shown == null || shown.feed().isEmpty()) {
+        if (!convertible() && queue.items().isEmpty()) {
             return;
         }
         closeLayers();
@@ -1246,10 +1270,57 @@ final class View {
         closeDetails();
         converting = true;
         picking = false;
-        chosen = offered(Format.WEBM) ? Format.WEBM : offered(Format.PNG) ? Format.PNG : Format.SDG;
+        chosen = firstChoice();
         ui.converting(true);
-        ui.convertPanel().status("");
         paintConvert();
+    }
+
+    /**
+     * The queue changed: shown from the first conversion not done, as far as the rows allow, so the one under way is
+     * always among them.
+     */
+    @Subscribe
+    public void convertQueue(ConvertQueue q) {
+        queue = q;
+        int first = 0;
+        while (first < q.items().size() && q.items().get(first).stage() == Messages.Stage.DONE) {
+            first++;
+        }
+        queueFrom = Math.max(0, Math.min(first, q.items().size() - ConvertPanel.ROWS));
+        ui.convertPanel().queue(q, queueFrom);
+        if (converting) {
+            paintConvert();
+        }
+    }
+
+    /** A row's Show, Retry or Remove: said to the viewer for the conversion that row shows. False for any other button. */
+    private boolean queueRow(String button) {
+        for (int i = 0; i < ConvertPanel.ROWS; i++) {
+            int at = queueFrom + i;
+            if (at >= queue.items().size()) {
+                return false;
+            }
+            Messages.Conversion c = queue.items().get(at);
+            if (button.equals(ui.convertPanel().firstAddress(i))) {
+                queueAct.send(new QueueAct(c.stage() == Messages.Stage.FAILED ? Act.RETRY : Act.SHOW, c.id()));
+                return true;
+            }
+            if (button.equals(ui.convertPanel().removeAddress(i))) {
+                queueAct.send(new QueueAct(Act.REMOVE, c.id()));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether the picture shown is one the panel can convert. */
+    private boolean convertible() {
+        return shown != null && shown.feed().isPresent() && !badge(shown).isEmpty();
+    }
+
+    /** The format chosen as the panel opens on a picture: a video for one that plays, else PNG, else SDG. */
+    private Format firstChoice() {
+        return offered(Format.WEBM) ? Format.WEBM : offered(Format.PNG) ? Format.PNG : Format.SDG;
     }
 
     /** A format's tile pressed: that one chosen. Pressing the one chosen leaves it chosen. */
@@ -1275,11 +1346,12 @@ final class View {
     }
 
     /**
-     * The panel's Save: the picture written beside itself in the format chosen. A picture made of pixels becomes a
-     * drawing by Trace, which has the settings a trace needs, so SDG for one closes this panel and opens that.
+     * The panel's Add to queue: the picture queued to be written beside itself in the format chosen, and the panel left
+     * open for the next. A picture made of pixels becomes a drawing by Trace, which has the settings a trace needs, so
+     * SDG for one closes this panel and opens that.
      */
     private void convertSave() {
-        if (!converting || saving || shown == null) {
+        if (!converting || !convertible() || !offered(chosen)) {
             return;
         }
         if (chosen == Format.SDG && !Format.svg(shown.path())) {
@@ -1287,9 +1359,9 @@ final class View {
             traceKey(new TraceKey());
             return;
         }
-        saving = true;
-        ui.convertPanel().status("");
-        paintConvert();
+        if (queue.queued(shown.path(), chosen, background)) {
+            return;
+        }
         convertOut.send(new Convert(shown.path(), chosen, background));
     }
 
@@ -1323,8 +1395,15 @@ final class View {
                 : shown.drawing().isEmpty() && Format.of(shown.path()).filter(g -> g == f).isPresent();
     }
 
-    /** The tiles, the line on what the chosen format does to this picture, and Save. */
+    /**
+     * The tiles, the line on what the chosen format does to this picture, and Add to queue, which says Queued while that
+     * conversion is waiting or under way; or, with no picture to convert, a line saying so.
+     */
     private void paintConvert() {
+        ui.convertPanel().subject(convertible());
+        if (!convertible()) {
+            return;
+        }
         for (Format f : Format.values()) {
             ui.convertPanel().tile(f, offered(f), f == chosen, current(f));
         }
@@ -1339,9 +1418,10 @@ final class View {
             says = chosen == Format.SDG ? "Its paths and colours, exactly, sharp at any size."
                     : drawing || svg ? "Drawn at its own size, as pixels."
                     : chosen.says();
-            save = "Save " + stem(shown.path()) + "." + chosen.extension();
+            save = queue.queued(shown.path(), chosen, background) ? "Queued"
+                    : "Add " + stem(shown.path()) + "." + chosen.extension() + " to queue";
         }
-        ui.convertPanel().says(says, save, saving);
+        ui.convertPanel().says(says, save, offered(chosen) && !save.equals("Queued"));
         ui.convertPanel().background(onBackground(), background, picking);
     }
 

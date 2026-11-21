@@ -28,6 +28,13 @@ The v0.2 port starts from the template, and Pix 0.1's features come back one sli
       (`Plays.loops`) stopping after them, its end heard as a `Timer` message. A held arrow on a large video goes on from
       a guess of where it was sent (FN-39).
 
+## Convert, the queue (docs/convert-queue.md; slice 1, the queue in the run, is in)
+
+- [ ] **The queue remembered** across a crash or quit, restored paused. Slice 2.
+- [ ] **The memory guard**: a conversion likely to run out of the heap warned about when queued, a warning the person
+      can ignore. Then Trace's save, a large new SDG and opening a picture. Slices 3 and 5.
+- [ ] **A video's bar that moves, and Pause inside one**: waits on `@Daemon` (vexelray-framework docs/components.md §14).
+
 ## Trace, the rest (docs/trace.md)
 
 - [ ] **Trace at the picture's own size.** Both the preview and Save trace at 512 px, so a picture larger than that
@@ -51,6 +58,11 @@ The v0.2 port starts from the template, and Pix 0.1's features come back one sli
 - [ ] **The New SDG window, the rest**: Esc and Enter for Cancel and Create; the save dialog starting in the folder open.
 
 ## Waiting on the stack
+
+- [ ] **An AV1 video read again and again takes Rasterware down** (FN-46): its poster, read for the stage and the
+      filmstrip, corrupts the native heap after a few dozen reads. A queue of several videos hits it within minutes,
+      since each one written is listed and read. Then see two videos made one after the other, which slice 1 of the
+      queue has not been seen doing.
 
 - [ ] **Sound files, the rest.** They are listed and play, with Space, the arrows, the volume and the seek track.
       Waiting on the stack: the seek track on Linux, whose ffmpeg-wrapper natives predate the length (vexelray-codec's

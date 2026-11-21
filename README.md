@@ -122,7 +122,7 @@ written, and that document says what was built and why.
 | Tool | Key | Does | |
 | --- | --- | --- | --- |
 | **Trace** | T | traces a raster into an SDG drawing. The stage splits: the picture left of a line, the trace right of it, drawn natively so it stays sharp at any zoom, the line dragged to compare. Colours and gradients are set in the panel; Save writes `<name>.sdg` beside the picture | [trace.md](docs/trace.md) |
-| **Convert** | C, or the format badge | writes the picture beside itself as PNG, or as SDG (an SVG by its paths; a raster by Trace). JPEG, WebP, GIF and SVG wait on encoders the stack lacks | [convert.md](docs/convert.md) |
+| **Convert** | C, or the format badge | queues the picture to be written beside itself as PNG, SDG (an SVG by its paths; a raster by Trace) or a video, and shows the queue: each conversion's bar, why one failed, Pause, Retry, and Show for one done. It stays open while you browse. JPEG, WebP, GIF and SVG wait on encoders the stack lacks | [convert.md](docs/convert.md), [convert-queue.md](docs/convert-queue.md) |
 | **Layers** | L, for a drawing | lists a drawing's layers; one is picked out, the stack peeled apart, a solid layer given a theme role, shown on a light page, and Save roles writes the drawing in place | [layers.md](docs/layers.md) |
 | **Details** | I | the picture's format, dimensions, aspect, file size, modified time and folder, and its palette as five swatches | [details.md](docs/details.md) |
 
@@ -374,5 +374,5 @@ Three are kept up as the work goes, and [CLAUDE.md](CLAUDE.md) says when each is
 - [docs/TODO.md](docs/TODO.md): what is known and not done.
 
 The rest are designs, each proposed before its messages were written and ending with what was built:
-[layout.md](docs/layout.md) (the window and the hands), [trace.md](docs/trace.md), [convert.md](docs/convert.md),
+[layout.md](docs/layout.md) (the window and the hands), [trace.md](docs/trace.md), [convert.md](docs/convert.md), [convert-queue.md](docs/convert-queue.md),
 [layers.md](docs/layers.md), [details.md](docs/details.md) and [sdg-editor.md](docs/sdg-editor.md).

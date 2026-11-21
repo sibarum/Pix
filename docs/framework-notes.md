@@ -586,3 +586,35 @@ region, so H and V do nothing on a drawing, since its layer would only be turned
 half turn of it, not a mirror. What it costs: a drawing cannot be mirrored, and every viewer on the stack wanting a flip writes the
 same region swap and finds the same hole. What the framework could do: a signed scale, or `Node.mirror(boolean x,
 boolean y)` in the visual-transform layer beside `rotate` and `scale`, applied to the subtree whatever it draws.
+
+## FN-46 · Reading an AV1 video's poster again and again corrupts the native heap, and the process dies 🔬
+
+Found 2026-11-20 checking the convert queue (docs/convert-queue.md) live: with two videos made one after the other, the
+run died with no Java trace and no `hs_err` file, three times in seven runs. Windows logged `java.exe` stopped by
+`0xc0000374` (heap corruption) in `ntdll.dll`. After each video is written, the folder is listed again, so the new
+`.webm` gets its thumbnail and its filmstrip cell read. That is what the queue adds; the encoder is not the cause.
+
+Measured, headless in `pix-core`'s tests, with no window and nothing else running:
+
+| Loop, on one thread unless said | Result |
+| --- | --- |
+| `ConvertPicture` to WebM, `cube.gif` then `sphere.gif`, 12 encodes | survives |
+| An encode while another thread decodes a GIF (`ReadPicture` of `cube.gif`) | survives |
+| An encode while another thread reads a `.webm`'s thumbnail (`ReadThumbnail`) | survives |
+| `ReadPicture` (null `Feeds`) of the AV1 `.webm` Rasterware wrote, again and again | dies on the second read |
+| `Videos.poster(webm, 0, true)` and `Videos.poster(webm, 192)`, again and again | dies after about 55 rounds |
+| The same two calls on `big_buck_bunny_1080p_stereo.avi` (MPEG-4), 150 rounds | survives |
+
+One of the headless deaths left a JVM crash report: an access violation reading `0xffffffffffffffff` inside
+`ucrtbase`'s free, called from `avutil-60` ← `avcodec-62` ← `avformat-62` ← `ffwrap.dll`, under `Ffmpeg.open` ←
+`Videos.open` ← `Videos.poster`. FFmpeg was freeing memory while opening the file, which is where a heap corrupted
+earlier shows itself. So it is AV1 decoding through `Videos.poster`, not concurrency and not the encoder. The AV1 decoder changed on
+2026-11-15 (vexelray-codec TODO; ffmpeg-wrapper `98eae65`, Windows' FFmpeg built from source with
+`native/patches/libdav1d-get-buffer.patch`), and is the first suspect: a poster decodes with no lender, so dav1d's
+patched `get_buffer` path is taken without the memory it was patched for.
+
+What it costs: any run that reads AV1 videos enough times dies. Stepping through a folder of them is enough, with no
+conversion at all. The queue makes it likely within minutes, since each video it writes is read straight away. Not
+worked around here: the listing is what puts a finished conversion in the filmstrip, and skipping it would only make
+the crash rarer. What the stack could do: find the double free or overrun in the AV1 path (a debug CRT or Application
+Verifier on the loop above shows where), and add that loop to vexelray-codec's tests so it stays fixed.

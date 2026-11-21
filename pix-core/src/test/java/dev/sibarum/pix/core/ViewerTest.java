@@ -27,6 +27,12 @@ import dev.sibarum.pix.core.Messages.SaveTrace;
 import dev.sibarum.pix.core.Messages.Trace;
 import dev.sibarum.pix.core.Messages.TraceSettings;
 import dev.sibarum.pix.core.Messages.Written;
+import dev.sibarum.pix.core.Messages.Converted;
+import dev.sibarum.pix.core.Messages.ConvertQueue;
+import dev.sibarum.pix.core.Messages.Conversion;
+import dev.sibarum.pix.core.Messages.Stage;
+import dev.sibarum.pix.core.Messages.QueueAct;
+import dev.sibarum.pix.core.Messages.Act;
 import dev.sibarum.pix.core.Messages.Traced;
 import dev.sibarum.pix.core.Messages.Tracing;
 import dev.sibarum.pix.core.Messages.WriteTrace;
@@ -88,7 +94,8 @@ class ViewerTest {
                 Messages.HOLD_TOPIC, Messages.SHOW_TOPIC, Messages.RELEASE_TOPIC, Messages.CAPTION_TOPIC,
                 Messages.READ_THUMB_TOPIC, Messages.HOLD_THUMB_TOPIC, Messages.RELEASE_THUMB_TOPIC,
                 Messages.FILMSTRIP_TOPIC, Messages.CLEAR_TOPIC, PickFile.TOPIC, Messages.TRACE_TOPIC,
-                Messages.WRITE_TRACE_TOPIC, Messages.WRITE_COPY_TOPIC, Messages.WRITE_ROLES_TOPIC)) {
+                Messages.WRITE_TRACE_TOPIC, Messages.WRITE_COPY_TOPIC, Messages.WRITE_ROLES_TOPIC,
+                Messages.CONVERT_QUEUE_TOPIC)) {
             listen(heard, t);
         }
     }
@@ -592,39 +599,160 @@ class ViewerTest {
         assertEquals(List.of(), took(Read.class));
     }
 
-    // ------------------------------------------------------------------ converting (docs/convert.md)
+    // ------------------------------------------------------------------ converting (docs/convert-queue.md)
+
+    /** The queue as the view was last told it. */
+    private ConvertQueue queue() {
+        List<ConvertQueue> told = took(ConvertQueue.class);
+        assertTrue(!told.isEmpty(), "the view was told the queue");
+        return told.getLast();
+    }
+
+    private static List<Stage> stages(ConvertQueue q) {
+        return q.items().stream().map(Conversion::stage).toList();
+    }
 
     @Test
-    void aConversionIsWrittenAndThenShownWithItsFolder() {
+    void aConversionIsWrittenAndItsFolderListedWithoutLeavingThePictureShown() {
         startedOn(A);
         answerAll();
         took(ListFolder.class);
+        sent.clear();
         tell(Messages.CONVERT_TOPIC, new Convert(A, Format.SDG));
-        assertEquals(List.of(new WriteCopy(A, Format.SDG)), took(WriteCopy.class));
+        assertEquals(List.of(new WriteCopy(1L, A, Format.SDG)), took(WriteCopy.class));
+        assertEquals(List.of(Stage.RUNNING), stages(queue()));
         Path copy = FOLDER.resolve("a.sdg");
-        tell(Messages.WRITTEN_TOPIC, new Written(A, Optional.of(copy), ""));
-        assertEquals(List.of(new ListFolder(FOLDER)), took(ListFolder.class));
+        tell(Messages.CONVERTED_TOPIC, new Converted(1L, A, Optional.of(copy), ""));
+        assertEquals(List.of(new ListFolder(FOLDER)), took(ListFolder.class), "the new file is among the pictures");
+        assertEquals(List.of(), took(Read.class), "the person stays where they are");
+        ConvertQueue q = queue();
+        assertEquals(List.of(Stage.DONE), stages(q));
+        assertEquals(Optional.of(copy), q.items().getFirst().file());
+    }
+
+    @Test
+    void conversionsQueuedWhileOneIsUnderWayGoOneAfterAnother() {
+        tell(Messages.CONVERT_TOPIC, new Convert(A, Format.PNG));
+        tell(Messages.CONVERT_TOPIC, new Convert(B, Format.PNG));
+        tell(Messages.CONVERT_TOPIC, new Convert(C, Format.WEBM, 0xFF0000));
+        assertEquals(List.of(new WriteCopy(1L, A, Format.PNG)), took(WriteCopy.class), "one at a time");
+        assertEquals(List.of(Stage.RUNNING, Stage.WAITING, Stage.WAITING), stages(queue()));
+        tell(Messages.CONVERTED_TOPIC, new Converted(1L, A, Optional.of(FOLDER.resolve("a (2).png")), ""));
+        assertEquals(List.of(new WriteCopy(2L, B, Format.PNG)), took(WriteCopy.class));
+        tell(Messages.CONVERTED_TOPIC, new Converted(2L, B, Optional.of(FOLDER.resolve("b (2).png")), ""));
+        assertEquals(List.of(new WriteCopy(3L, C, Format.WEBM, 0xFF0000)), took(WriteCopy.class));
+        assertEquals(List.of(Stage.DONE, Stage.DONE, Stage.RUNNING), stages(queue()));
+    }
+
+    @Test
+    void theSameConversionIsNotQueuedTwiceWhileItIsOpen() {
+        tell(Messages.CONVERT_TOPIC, new Convert(A, Format.PNG));
+        tell(Messages.CONVERT_TOPIC, new Convert(B, Format.PNG));
+        sent.clear();
+        tell(Messages.CONVERT_TOPIC, new Convert(A, Format.PNG));
+        tell(Messages.CONVERT_TOPIC, new Convert(B, Format.PNG));
+        assertEquals(List.of(), took(ConvertQueue.class), "nothing changed");
+        tell(Messages.CONVERT_TOPIC, new Convert(B, Format.SDG));
+        assertEquals(3, queue().items().size(), "another format is another conversion");
+    }
+
+    @Test
+    void pausedTheOneUnderWayFinishesAndNoOtherStartsUntilResumed() {
+        tell(Messages.CONVERT_TOPIC, new Convert(A, Format.PNG));
+        tell(Messages.CONVERT_TOPIC, new Convert(B, Format.PNG));
+        took(WriteCopy.class);
+        tell(Messages.QUEUE_ACT_TOPIC, new QueueAct(Act.PAUSE));
+        assertTrue(queue().paused());
+        tell(Messages.CONVERTED_TOPIC, new Converted(1L, A, Optional.of(FOLDER.resolve("a (2).png")), ""));
+        assertEquals(List.of(), took(WriteCopy.class));
+        assertEquals(List.of(Stage.DONE, Stage.WAITING), stages(queue()));
+        tell(Messages.QUEUE_ACT_TOPIC, new QueueAct(Act.RESUME));
+        assertEquals(List.of(new WriteCopy(2L, B, Format.PNG)), took(WriteCopy.class));
+    }
+
+    @Test
+    void aFailedConversionSaysWhyAndTheNextGoesOnThenItCanBeRetried() {
+        tell(Messages.CONVERT_TOPIC, new Convert(A, Format.PNG));
+        tell(Messages.CONVERT_TOPIC, new Convert(B, Format.PNG));
+        took(WriteCopy.class);
+        tell(Messages.CONVERTED_TOPIC, new Converted(1L, A, Optional.empty(), "Could not save a (2).png: disk full"));
+        assertEquals(List.of(new WriteCopy(2L, B, Format.PNG)), took(WriteCopy.class), "the queue goes on");
+        ConvertQueue q = queue();
+        assertEquals(List.of(Stage.FAILED, Stage.RUNNING), stages(q));
+        assertEquals("Could not save a (2).png: disk full", q.items().getFirst().why());
+        tell(Messages.QUEUE_ACT_TOPIC, new QueueAct(Act.RETRY, 1L));
+        assertEquals(List.of(Stage.WAITING, Stage.RUNNING), stages(queue()));
+        assertEquals(List.of(), took(WriteCopy.class), "it waits for the one under way");
+        tell(Messages.CONVERTED_TOPIC, new Converted(2L, B, Optional.empty(), "gone"));
+        assertEquals(List.of(new WriteCopy(1L, A, Format.PNG)), took(WriteCopy.class));
+        tell(Messages.CONVERTED_TOPIC, new Converted(1L, A, Optional.empty(), "still full"));
+        tell(Messages.QUEUE_ACT_TOPIC, new QueueAct(Act.RETRY_FAILED));
+        assertEquals(List.of(new WriteCopy(1L, A, Format.PNG)), took(WriteCopy.class), "every failed one again");
+        assertEquals(List.of(Stage.RUNNING, Stage.WAITING), stages(queue()));
+    }
+
+    @Test
+    void aWaitingOneIsRemovedTheOneUnderWayIsNotAndDoneOnesAreCleared() {
+        tell(Messages.CONVERT_TOPIC, new Convert(A, Format.PNG));
+        tell(Messages.CONVERT_TOPIC, new Convert(B, Format.PNG));
+        tell(Messages.CONVERT_TOPIC, new Convert(C, Format.PNG));
+        tell(Messages.QUEUE_ACT_TOPIC, new QueueAct(Act.REMOVE, 1L));
+        tell(Messages.QUEUE_ACT_TOPIC, new QueueAct(Act.REMOVE, 2L));
+        assertEquals(List.of(1L, 3L), queue().items().stream().map(Conversion::id).toList());
+        tell(Messages.CONVERTED_TOPIC, new Converted(1L, A, Optional.of(FOLDER.resolve("a (2).png")), ""));
+        tell(Messages.QUEUE_ACT_TOPIC, new QueueAct(Act.CLEAR_DONE));
+        assertEquals(List.of(3L), queue().items().stream().map(Conversion::id).toList());
+    }
+
+    @Test
+    void aDoneConversionShowsItsFileWhenAskedEvenFromAnotherFolder() {
+        startedOn(A);
+        answerAll();
+        tell(Messages.CONVERT_TOPIC, new Convert(A, Format.PNG));
+        Path copy = Path.of("/elsewhere").toAbsolutePath().resolve("a.png");
+        tell(Messages.CONVERTED_TOPIC, new Converted(1L, A, Optional.of(copy), ""));
+        assertEquals(List.of(), took(ListFolder.class), "not the folder shown");
+        tell(Messages.QUEUE_ACT_TOPIC, new QueueAct(Act.SHOW, 1L));
+        assertEquals(List.of(new ListFolder(copy.getParent())), took(ListFolder.class));
         assertEquals(List.of(new Read(copy)), took(Read.class));
     }
 
     @Test
-    void oneFileIsWrittenAtATimeWhetherTracedOrConverted() {
+    void aTraceSaveWaitsForTheConversionUnderWayAndGoesBeforeTheNext() {
+        wantTrace(A, FOUR);
+        tell(Messages.CONVERT_TOPIC, new Convert(B, Format.PNG));
+        tell(Messages.CONVERT_TOPIC, new Convert(C, Format.PNG));
+        took(WriteCopy.class);
+        tell(Messages.SAVE_TRACE_TOPIC, new SaveTrace());
+        tell(Messages.SAVE_TRACE_TOPIC, new SaveTrace());
+        assertEquals(List.of(), took(WriteTrace.class), "a conversion is being written");
+        tell(Messages.CONVERTED_TOPIC, new Converted(1L, B, Optional.empty(), "no"));
+        assertEquals(List.of(new WriteTrace(A, FOUR)), took(WriteTrace.class), "once, and first");
+        assertEquals(List.of(), took(WriteCopy.class));
+        tell(Messages.WRITTEN_TOPIC, new Written(A, Optional.empty(), "disk full"));
+        assertEquals(List.of(new WriteCopy(2L, C, Format.PNG)), took(WriteCopy.class));
+    }
+
+    @Test
+    void aConversionWaitsForATraceSaveOut() {
         wantTrace(A, FOUR);
         tell(Messages.SAVE_TRACE_TOPIC, new SaveTrace());
         tell(Messages.CONVERT_TOPIC, new Convert(B, Format.PNG));
         assertEquals(List.of(), took(WriteCopy.class), "the trace's save is out");
+        assertEquals(List.of(Stage.WAITING), stages(queue()));
         tell(Messages.WRITTEN_TOPIC, new Written(A, Optional.empty(), "disk full"));
-        tell(Messages.CONVERT_TOPIC, new Convert(B, Format.PNG));
-        assertEquals(List.of(new WriteCopy(B, Format.PNG)), took(WriteCopy.class));
+        assertEquals(List.of(new WriteCopy(1L, B, Format.PNG)), took(WriteCopy.class));
     }
 
     @Test
-    void anAnswerForAnotherPictureDoesNotEndTheSaveOut() {
+    void anAnswerForAnotherConversionDoesNotEndTheOneUnderWay() {
         tell(Messages.CONVERT_TOPIC, new Convert(A, Format.PNG));
-        took(WriteCopy.class);
-        tell(Messages.WRITTEN_TOPIC, new Written(B, Optional.empty(), ""));
-        tell(Messages.CONVERT_TOPIC, new Convert(C, Format.PNG));
+        tell(Messages.CONVERT_TOPIC, new Convert(B, Format.PNG));
+        sent.clear();
+        tell(Messages.CONVERTED_TOPIC, new Converted(7L, C, Optional.empty(), ""));
+        tell(Messages.WRITTEN_TOPIC, new Written(A, Optional.empty(), ""));
         assertEquals(List.of(), took(WriteCopy.class));
+        assertEquals(List.of(), took(ConvertQueue.class));
     }
 
     // ------------------------------------------------------------------ a drawing's roles (docs/layers.md)
@@ -652,6 +780,8 @@ class ViewerTest {
         tell(Messages.CONVERT_TOPIC, new Convert(A, Format.PNG));
         tell(Messages.SAVE_ROLES_TOPIC, new SaveRoles(B, List.of("muted")));
         assertEquals(List.of(), took(WriteRoles.class));
+        tell(Messages.CONVERTED_TOPIC, new Converted(1L, A, Optional.empty(), ""));
+        assertEquals(List.of(new WriteRoles(B, List.of("muted"))), took(WriteRoles.class), "then the roles");
     }
 
     // ------------------------------------------------------------------ shuffled

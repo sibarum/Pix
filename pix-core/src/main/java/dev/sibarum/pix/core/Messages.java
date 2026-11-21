@@ -376,9 +376,10 @@ public final class Messages {
     public static final int BLACK = 0x000000;
 
     /**
-     * The view asks for a picture to be written beside itself in another format: Save in the Convert panel.
-     * {@code background} ({@code 0xRRGGBB}) is what shows through a transparent pixel in a format that has none (a
-     * video); the formats that keep transparency ignore it.
+     * The view asks for a picture to be converted: Add to queue in the Convert panel (docs/convert-queue.md). It joins
+     * the queue, unless the same conversion is already waiting or under way. {@code background} ({@code 0xRRGGBB}) is
+     * what shows through a transparent pixel in a format that has none (a video); the formats that keep transparency
+     * ignore it.
      */
     public static final Topic<Convert> CONVERT_TOPIC = Topic.edge(Convert.class);
 
@@ -390,14 +391,205 @@ public final class Messages {
         }
     }
 
-    /** The viewer asks {@link ConvertPicture} to write a picture beside itself in another format, as {@link Convert}. */
+    /**
+     * The viewer asks {@link ConvertPicture} to write a picture beside itself in another format: conversion {@code id}
+     * of the queue, the one under way.
+     */
     public static final Topic<WriteCopy> WRITE_COPY_TOPIC = Topic.edge(WriteCopy.class);
 
-    public record WriteCopy(Path path, Format to, int background) {
+    public record WriteCopy(long id, Path path, Format to, int background) {
 
         /** On black, which only a video uses. */
-        public WriteCopy(Path path, Format to) {
-            this(path, to, BLACK);
+        public WriteCopy(long id, Path path, Format to) {
+            this(id, path, to, BLACK);
+        }
+    }
+
+    /** {@link ConvertPicture}'s answer to conversion {@code id}: the file written beside {@code picture}, or none and why. */
+    public static final Topic<Converted> CONVERTED_TOPIC = Topic.edge(Converted.class);
+
+    public record Converted(long id, Path picture, Optional<Path> file, String why) {
+    }
+
+    /** Where one conversion of the queue has got. Each says the word its row shows. */
+    public enum Stage {
+        WAITING("waiting"),
+        RUNNING("converting…"),
+        DONE("done"),
+        FAILED("failed");
+
+        private final String word;
+
+        Stage(String word) {
+            this.word = word;
+        }
+
+        public String word() {
+            return word;
+        }
+    }
+
+    /**
+     * One conversion of the queue: {@code id}, given by the viewer as it is queued; the picture, the format and the
+     * background asked for; how far it has got; the file written, once it is; why it failed, once it has.
+     */
+    public record Conversion(long id, Path path, Format to, int background, Stage stage, Optional<Path> file,
+                             String why) {
+
+        Conversion at(Stage value, Optional<Path> written, String reason) {
+            return new Conversion(id, path, to, background, value, written, reason);
+        }
+
+        /** Waiting or under way: not to be queued a second time. */
+        public boolean open() {
+            return stage == Stage.WAITING || stage == Stage.RUNNING;
+        }
+    }
+
+    /**
+     * The queue of conversions, as the viewer has it after every change (docs/convert-queue.md): in the order queued,
+     * one under way at most, done ones kept until cleared. {@code paused}, no further one starts; the one under way
+     * finishes. {@code ids}, the last id given.
+     */
+    public static final Topic<ConvertQueue> CONVERT_QUEUE_TOPIC = Topic.state(ConvertQueue.class);
+
+    public record ConvertQueue(List<Conversion> items, boolean paused, long ids) {
+
+        public static final ConvertQueue EMPTY = new ConvertQueue(List.of(), false, 0L);
+
+        public ConvertQueue {
+            items = List.copyOf(items);
+        }
+
+        /** {@code c} at the end, with the next id; or the queue as it is, if the same conversion is already open. */
+        ConvertQueue add(Convert c) {
+            if (queued(c.path(), c.to(), c.background())) {
+                return this;
+            }
+            List<Conversion> more = new java.util.ArrayList<>(items);
+            more.add(new Conversion(ids + 1, c.path(), c.to(), c.background(), Stage.WAITING, Optional.empty(), ""));
+            return new ConvertQueue(more, paused, ids + 1);
+        }
+
+        /** Whether that picture to that format on that background is waiting or under way. */
+        public boolean queued(Path path, Format to, int background) {
+            return items.stream().anyMatch(i -> i.open() && i.path().equals(path) && i.to() == to
+                    && i.background() == background);
+        }
+
+        /** Conversion {@code id}, if it is in the queue. */
+        public Optional<Conversion> find(long id) {
+            return items.stream().filter(i -> i.id() == id).findFirst();
+        }
+
+        /** The one under way, if any. */
+        public Optional<Conversion> running() {
+            return items.stream().filter(i -> i.stage() == Stage.RUNNING).findFirst();
+        }
+
+        /** The first waiting, unless the queue is paused. */
+        Optional<Conversion> next() {
+            return paused ? Optional.empty() : items.stream().filter(i -> i.stage() == Stage.WAITING).findFirst();
+        }
+
+        /** How many are at {@code stage}. */
+        public int count(Stage stage) {
+            return (int) items.stream().filter(i -> i.stage() == stage).count();
+        }
+
+        /** Conversion {@code id} as {@code change} makes it; every other as it is. */
+        ConvertQueue with(long id, java.util.function.UnaryOperator<Conversion> change) {
+            return new ConvertQueue(items.stream().map(i -> i.id() == id ? change.apply(i) : i).toList(), paused, ids);
+        }
+
+        /** Every conversion {@code keep} says yes to, and no other. */
+        ConvertQueue keeping(java.util.function.Predicate<Conversion> keep) {
+            return new ConvertQueue(items.stream().filter(keep).toList(), paused, ids);
+        }
+
+        ConvertQueue paused(boolean value) {
+            return new ConvertQueue(items, value, ids);
+        }
+    }
+
+    /** What a press in the queue asks of it: each says what it does to the queue, and whether it shows a file. */
+    public enum Act {
+        /** No further conversion starts; the one under way finishes. */
+        PAUSE(false) {
+            @Override
+            ConvertQueue on(ConvertQueue q, long id) {
+                return q.paused(true);
+            }
+        },
+        RESUME(false) {
+            @Override
+            ConvertQueue on(ConvertQueue q, long id) {
+                return q.paused(false);
+            }
+        },
+        /** Conversion {@code id}, failed, waits again. */
+        RETRY(false) {
+            @Override
+            ConvertQueue on(ConvertQueue q, long id) {
+                return q.with(id, i -> i.stage() == Stage.FAILED ? i.at(Stage.WAITING, Optional.empty(), "") : i);
+            }
+        },
+        /** Every failed one waits again. */
+        RETRY_FAILED(false) {
+            @Override
+            ConvertQueue on(ConvertQueue q, long id) {
+                ConvertQueue next = q;
+                for (Conversion i : q.items()) {
+                    next = RETRY.on(next, i.id());
+                }
+                return next;
+            }
+        },
+        /** Conversion {@code id} taken out of the queue, unless it is under way. */
+        REMOVE(false) {
+            @Override
+            ConvertQueue on(ConvertQueue q, long id) {
+                return q.keeping(i -> i.id() != id || i.stage() == Stage.RUNNING);
+            }
+        },
+        /** The done ones taken out. */
+        CLEAR_DONE(false) {
+            @Override
+            ConvertQueue on(ConvertQueue q, long id) {
+                return q.keeping(i -> i.stage() != Stage.DONE);
+            }
+        },
+        /** The file conversion {@code id} wrote, shown with its folder. The queue is as it was. */
+        SHOW(true) {
+            @Override
+            ConvertQueue on(ConvertQueue q, long id) {
+                return q;
+            }
+        };
+
+        private final boolean shows;
+
+        Act(boolean shows) {
+            this.shows = shows;
+        }
+
+        /** The queue after this, for conversion {@code id} where it names one. */
+        abstract ConvertQueue on(ConvertQueue q, long id);
+
+        /** Whether this shows the file the conversion wrote. */
+        public boolean shows() {
+            return shows;
+        }
+    }
+
+    /** The view says what was pressed in the queue: {@code act}, for conversion {@code id} where it names one. */
+    public static final Topic<QueueAct> QUEUE_ACT_TOPIC = Topic.edge(QueueAct.class);
+
+    public record QueueAct(Act act, long id) {
+
+        /** An act on the whole queue. */
+        public QueueAct(Act act) {
+            this(act, 0L);
         }
     }
 
@@ -425,9 +617,9 @@ public final class Messages {
     }
 
     /**
-     * A picture written beside another, by a trace's save or a conversion, or over itself, by a save of its roles; or
-     * none and why. The viewer then lists the
-     * folder again and wants the new file; the view says why when there is none.
+     * A picture written beside another, by a trace's save, or over itself, by a save of its roles; or none and why. The
+     * viewer then lists the folder again and wants the new file; the view says why when there is none. A conversion
+     * answers {@link Converted} instead, since it does not take the person to its file.
      */
     public static final Topic<Written> WRITTEN_TOPIC = Topic.edge(Written.class);
 

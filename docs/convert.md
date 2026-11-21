@@ -95,3 +95,8 @@ written, as it does for PNG and SDG.
 decoder is package-private; `Reel` drops late frames; `Footage` is for playing), and a progress and Cancel, which a
 `@Job` cannot give: it answers once and cannot be cancelled. Animated pictures take well under a second, so slice 1
 needs neither.
+
+## Next: a queue (proposed 2026-11-20)
+
+Several conversions queued while browsing, remembered across a crash, and refused when they would not fit in
+memory: [convert-queue.md](convert-queue.md).

@@ -2,7 +2,7 @@ package dev.sibarum.pix.core;
 
 import dev.sibarum.pix.core.Messages.Format;
 import dev.sibarum.pix.core.Messages.WriteCopy;
-import dev.sibarum.pix.core.Messages.Written;
+import dev.sibarum.pix.core.Messages.Converted;
 import dev.vexelray.codec.image.Picture;
 import dev.vexelray.codec.video.Probed;
 import dev.vexelray.codec.video.VideoFile;
@@ -46,7 +46,7 @@ class MotionVideoTest {
     @Test
     void aGifBecomesAVideoBesideItOnTheBackgroundChosen() throws IOException {
         Path gif = spin();
-        Written w = new ConvertPicture().run(new WriteCopy(gif, Format.WEBM, 0xFF0000));
+        Converted w = new ConvertPicture().run(new WriteCopy(1L, gif, Format.WEBM, 0xFF0000));
         assertEquals(dir.resolve("spin.webm"), w.file().orElseThrow(), w.why());
         try (var files = Files.list(dir)) {
             assertEquals(2, files.count(), "nothing but the picture and its video");
@@ -117,7 +117,7 @@ class MotionVideoTest {
     void oneFrameMakesAVideoAsLongAsItIsShownAndNoPartIsLeft() throws IOException {
         Path gif = Files.write(dir.resolve("still.gif"), Gif.of(16, 16, new int[]{0, 0xFFFFFF}, -1,
                 List.of(new byte[256]), new int[]{0}));
-        Written w = new ConvertPicture().run(new WriteCopy(gif, Format.WEBM, 0));
+        Converted w = new ConvertPicture().run(new WriteCopy(1L, gif, Format.WEBM, 0));
         assertTrue(w.file().isPresent(), w.why());
         try (var files = Files.list(dir)) {
             assertTrue(files.noneMatch(x -> x.getFileName().toString().contains(".part")));
@@ -132,7 +132,7 @@ class MotionVideoTest {
     void aPictureTooSmallForAVideoIsRefusedWithWhy() throws IOException {
         Path gif = Files.write(dir.resolve("tiny.gif"), Gif.of(4, 4, new int[]{0, 0xFFFFFF}, -1,
                 List.of(new byte[16]), new int[]{0}));
-        Written w = new ConvertPicture().run(new WriteCopy(gif, Format.WEBM, 0));
+        Converted w = new ConvertPicture().run(new WriteCopy(1L, gif, Format.WEBM, 0));
         assertFalse(w.file().isPresent());
         assertTrue(w.why().contains("too small"), w.why());
         try (var files = Files.list(dir)) {

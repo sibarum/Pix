@@ -33,7 +33,7 @@ class RoleDrawingTest {
         for (String name : List.of("dusk.sdg", "dusk.sdgb")) {
             Path drawing = dir.resolve(name);
             Files.deleteIfExists(drawing);
-            Path made = new ConvertPicture().run(new Messages.WriteCopy(svg, Messages.Format.SDG)).file().orElseThrow();
+            Path made = new ConvertPicture().run(new Messages.WriteCopy(1L, svg, Messages.Format.SDG)).file().orElseThrow();
             if (!made.equals(drawing)) {
                 SdgFile.write(SdgFile.read(made), drawing);
                 Files.delete(made);

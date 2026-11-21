@@ -2,7 +2,7 @@ package dev.sibarum.pix.core;
 
 import dev.sibarum.pix.core.Messages.Format;
 import dev.sibarum.pix.core.Messages.WriteCopy;
-import dev.sibarum.pix.core.Messages.Written;
+import dev.sibarum.pix.core.Messages.Converted;
 import dev.vexelray.codec.image.Picture;
 import dev.vexelray.codec.image.Pictures;
 import dev.vexelray.fields.art.Raster;
@@ -36,7 +36,7 @@ public final class ConvertPicture {
     /** The longer side, in texels, an SVG's drawing is made at: sharp to well past a screen, in a few hundred KB. */
     static final int SVG_TEXELS = 1024;
 
-    public Written run(WriteCopy w) {
+    public Converted run(WriteCopy w) {
         Path file = Beside.free(w.path(), w.to().extension());
         // Written whole beside it and moved into place, so half a file is never there to be opened. A video's keeps its
         // extension, which is how the encoder picks its container.
@@ -49,14 +49,14 @@ public final class ConvertPicture {
                 Files.write(part, w.to() == Format.PNG ? png(w.path()) : sdg(w.path()));
             }
             Files.move(part, file, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-            return new Written(w.path(), Optional.of(file), "");
+            return new Converted(w.id(), w.path(), Optional.of(file), "");
         } catch (IOException | RuntimeException | OutOfMemoryError | LinkageError e) {
             try {
                 Files.deleteIfExists(part);
             } catch (IOException | RuntimeException ignored) {
                 // What could not be written is said; what could not be cleaned up is left.
             }
-            return new Written(w.path(), Optional.empty(),
+            return new Converted(w.id(), w.path(), Optional.empty(),
                     "Could not save " + file.getFileName() + ": " + e.getMessage());
         }
     }

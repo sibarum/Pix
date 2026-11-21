@@ -192,11 +192,13 @@ final class Ui {
         for (Node n : tracePanel.overStage()) {
             stage.append(n);
         }
-        stage.append(convertPanel.panel());
         stage.append(note);
         stage.append(splash.node());
         stage.append(previousSide.visible(false));
         stage.append(nextSide.visible(false));
+        // Last, so it is over Previous's column: the queue makes it tall enough to reach the chevron, and a press on its
+        // left edge is the panel's. ← still steps back while it covers Previous.
+        stage.append(convertPanel.panel());
         splashed = true;
         gui.landmark(Landmarks.STAGE, stage);
 

@@ -2,7 +2,7 @@ package dev.sibarum.pix.core;
 
 import dev.sibarum.pix.core.Messages.Format;
 import dev.sibarum.pix.core.Messages.WriteCopy;
-import dev.sibarum.pix.core.Messages.Written;
+import dev.sibarum.pix.core.Messages.Converted;
 import dev.vexelray.codec.image.Picture;
 import dev.vexelray.codec.image.Pictures;
 import dev.vexelray.fields.sdg.Png;
@@ -44,7 +44,7 @@ class ConvertPictureTest {
     @Test
     void aPngResavedKeepsEveryPixelBesideTheOriginal() throws IOException {
         Path p = png();
-        Written w = new ConvertPicture().run(new WriteCopy(p, Format.PNG));
+        Converted w = new ConvertPicture().run(new WriteCopy(1L, p, Format.PNG));
         assertEquals(dir.resolve("strip (2).png"), w.file().orElseThrow(), w.why());
         Picture a = Pictures.of(p).picture();
         Picture b = Pictures.of(w.file().get()).picture();
@@ -54,10 +54,10 @@ class ConvertPictureTest {
     @Test
     void anSvgBecomesADrawingByItsPathsAndTheDrawingBecomesAPng() throws IOException {
         Path svg = Files.writeString(dir.resolve("dusk.svg"), SVG);
-        Written drawing = new ConvertPicture().run(new WriteCopy(svg, Format.SDG));
+        Converted drawing = new ConvertPicture().run(new WriteCopy(1L, svg, Format.SDG));
         assertEquals(dir.resolve("dusk.sdg"), drawing.file().orElseThrow(), drawing.why());
         assertEquals(2, SdgFile.read(drawing.file().get()).layers().size());
-        Written png = new ConvertPicture().run(new WriteCopy(drawing.file().get(), Format.PNG));
+        Converted png = new ConvertPicture().run(new WriteCopy(1L, drawing.file().get(), Format.PNG));
         Picture p = Pictures.of(png.file().orElseThrow()).picture();
         assertEquals(40, p.frameWidth());
         assertEquals(20, p.frameHeight());
@@ -66,7 +66,7 @@ class ConvertPictureTest {
     @Test
     void aRasterIsNotMadeADrawingHereAndNothingIsLeftBehind() throws IOException {
         Path p = png();
-        Written w = new ConvertPicture().run(new WriteCopy(p, Format.SDG));
+        Converted w = new ConvertPicture().run(new WriteCopy(1L, p, Format.SDG));
         assertTrue(w.file().isEmpty());
         assertTrue(w.why().contains("Trace"), w.why());
         try (var files = Files.list(dir)) {
