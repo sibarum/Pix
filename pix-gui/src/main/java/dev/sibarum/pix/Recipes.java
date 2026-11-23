@@ -72,6 +72,16 @@ final class Recipes {
                 NewSdgWindow.H).satellite()));
     }
 
+    /**
+     * The Settings window (docs/settings.md), declared as the New SDG window is; {@link SettingsView} shows it, opened by
+     * Edit → Settings… or Ctrl+, as a {@code WindowCommand}.
+     */
+    @Provides
+    SettingsWindow settingsWindow(Windows windows) {
+        return new SettingsWindow(windows.named(NamedWindow.of(SettingsWindow.KEY, SettingsWindow.TITLE,
+                SettingsWindow.W, SettingsWindow.H).satellite()));
+    }
+
     /** The SDG editor's window, declared as the New SDG window is; {@link SketchView} shows the field in it. */
     @Provides
     SketchWindow sketchWindow(Windows windows) {

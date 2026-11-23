@@ -566,6 +566,9 @@ final class View {
                         .build(),
                 Menu.builder()
                         .item("Convert to…", convertKey, new ConvertKey()).command("view.convert")
+                        .separator()
+                        .item("Settings…", window, WindowCommand.show(SettingsWindow.KEY))
+                        .command(SettingsView.SETTINGS)
                         .build(),
                 Menu.builder()
                         .item("Zoom In", lensKey, new LensKey(1)).command("view.picture-in")

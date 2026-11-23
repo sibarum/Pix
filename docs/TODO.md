@@ -11,6 +11,9 @@ The v0.2 port starts from the template, and Pix 0.1's features come back one sli
 
 ## Next
 
+- [ ] **Settings, the rest** ([settings.md](settings.md), *Order of work*): Video decoding reaching the codec once
+      vexelray-codec's GPU decoding gives it a call; then Keep shown, Shuffle, the volume and mute remembered; then the
+      scaling filters and the backdrop, each with its feature (below).
 - [ ] **Look closely, the rest.** The wheel zoom, the drag, 0, R / Shift+R (a quarter turn) and H / V (mirror) are in
       (`Lens`, `Turn`). Still to come: the quarter turn eased rather than at once, Ctrl+drag to turn and Shift+wheel for
       a fine turn (FN-6), never a touch gesture, which need a `Drawn.turn`; a drawing mirrored (FN-45); a picture turned

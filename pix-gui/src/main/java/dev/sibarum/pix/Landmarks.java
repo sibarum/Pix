@@ -186,6 +186,11 @@ final class Landmarks {
     static final String SKETCH_SNAP = "sketch.snap";
     static final String SKETCH_TRACE = "sketch.trace";
 
+    /** The Settings window (docs/settings.md), as {@code settings/<landmark>}: video decoding, what it says, a failed save. */
+    static final String SETTINGS_DECODING = "settings.decoding";
+    static final String SETTINGS_DECODING_SAYS = "settings.decoding-says";
+    static final String SETTINGS_PROBLEM = "settings.problem";
+
     private Landmarks() {
     }
 }

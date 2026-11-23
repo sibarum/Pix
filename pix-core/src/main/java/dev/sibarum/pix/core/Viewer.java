@@ -13,7 +13,14 @@ import dev.sibarum.pix.core.Messages.Open;
 import dev.sibarum.pix.core.Messages.Pictured;
 import dev.sibarum.pix.core.Messages.Read;
 import dev.sibarum.pix.core.Messages.ReadThumb;
+import dev.sibarum.pix.core.Messages.ChangePrefs;
+import dev.sibarum.pix.core.Messages.Preferences;
+import dev.sibarum.pix.core.Messages.Prefs;
+import dev.sibarum.pix.core.Messages.PrefsRead;
+import dev.sibarum.pix.core.Messages.PrefsSaved;
+import dev.sibarum.pix.core.Messages.ReadPrefs;
 import dev.sibarum.pix.core.Messages.Recall;
+import dev.sibarum.pix.core.Messages.SavePrefs;
 import dev.sibarum.pix.core.Messages.Recalled;
 import dev.sibarum.pix.core.Messages.Release;
 import dev.sibarum.pix.core.Messages.ReleaseThumb;
@@ -99,10 +106,12 @@ import java.util.Optional;
 @Hears({WindowOpened.class, Recalled.class, Listed.class, Step.class, Edge.class, Go.class, Shuffle.class, Span.class,
         Open.class,
         Picked.class, Pictured.class, Thumbnailed.class, Tracing.class, Traced.class, SaveTrace.class,
-        Written.class, Convert.class, Converted.class, QueueAct.class, SaveRoles.class, SdgWritten.class})
+        Written.class, Convert.class, Converted.class, QueueAct.class, SaveRoles.class, SdgWritten.class,
+        PrefsRead.class, ChangePrefs.class, PrefsSaved.class})
 @Publishes({Recall.class, ListFolder.class, Read.class, ReadThumb.class, PickFile.class, Hold.class, Show.class,
         Clear.class, Release.class, HoldThumb.class, ReleaseThumb.class, Caption.class, Filmstrip.class, Trace.class,
-        WriteTrace.class, WriteCopy.class, WriteRoles.class, ConvertQueue.class})
+        WriteTrace.class, WriteCopy.class, WriteRoles.class, ConvertQueue.class, ReadPrefs.class, Prefs.class,
+        SavePrefs.class})
 public final class Viewer {
 
     static final int CAPACITY = 64;
@@ -207,6 +216,41 @@ public final class Viewer {
     }
 
     /**
+     * The settings (docs/settings.md), and where saving them is.
+     *
+     * @param prefs   what is set now
+     * @param read    whether the store has been read: until it has, nothing is said, changed or saved, so a change
+     *                cannot be overwritten by the read, nor the file by the first run's settings
+     * @param saves   the last {@link SavePrefs} number given out
+     * @param saving  a save is in flight: jobs are in no order, so the next waits for its answer
+     * @param unsaved a change was made while one was, and is saved when it answers
+     */
+    record Kept(Preferences prefs, boolean read, long saves, boolean saving, boolean unsaved) {
+        static final Kept FIRST = new Kept(Preferences.DEFAULT, false, 0L, false, false);
+
+        Kept prefs(Preferences value) {
+            return new Kept(value, read, saves, saving, unsaved);
+        }
+
+        Kept wasRead(Preferences value) {
+            return new Kept(value, true, saves, saving, unsaved);
+        }
+
+        /** The next save given out, in flight, with nothing left unsaved. */
+        Kept nextSave() {
+            return new Kept(prefs, read, saves + 1, true, false);
+        }
+
+        Kept changedWhileSaving() {
+            return new Kept(prefs, read, saves, saving, true);
+        }
+
+        Kept saveLanded() {
+            return new Kept(prefs, read, saves, false, false);
+        }
+    }
+
+    /**
      * Everything the viewer knows, in one value.
      *
      * @param folder   the folder stepped through, once known
@@ -227,11 +271,12 @@ public final class Viewer {
      * @param queue    the conversions queued, under way and done (docs/convert-queue.md)
      * @param waiting  a trace's save or a drawing's roles asked for while another file was being written: written next,
      *                 before the queue's next conversion
+     * @param kept     the settings, and where saving them is ({@link Kept})
      */
     record State(Optional<Path> folder, List<Path> pictures, boolean listed, int at, Optional<Path> wanted,
                  Optional<Path> reading, Optional<Path> shown, List<Held> held, int radius, List<Path> thumbs,
                  long picks, Optional<Picking> picking, Tracer tracer, Optional<Path> saving,
-                 Optional<Long> shuffled, ConvertQueue queue, Optional<Waiting> waiting) {
+                 Optional<Long> shuffled, ConvertQueue queue, Optional<Waiting> waiting, Kept kept) {
 
         State {
             pictures = List.copyOf(pictures);
@@ -242,66 +287,66 @@ public final class Viewer {
         static State initial() {
             return new State(Optional.empty(), List.of(), false, -1, Optional.empty(), Optional.empty(),
                     Optional.empty(), List.of(), 0, List.of(), 0L, Optional.empty(), Tracer.NONE,
-                    Optional.empty(), Optional.empty(), ConvertQueue.EMPTY, Optional.empty());
+                    Optional.empty(), Optional.empty(), ConvertQueue.EMPTY, Optional.empty(), Kept.FIRST);
         }
 
         /** In a folder not listed yet, wanting nothing in it so far. */
         State inFolder(Path value) {
             return new State(Optional.of(value), List.of(), false, -1, Optional.empty(), reading, shown, held, radius,
-                    thumbs, picks, picking, tracer, saving, shuffled, queue, waiting);
+                    thumbs, picks, picking, tracer, saving, shuffled, queue, waiting, kept);
         }
 
         State listed(List<Path> value, int place) {
             return new State(folder, value, true, place, wanted, reading, shown, held, radius, thumbs, picks, picking,
-                    tracer, saving, shuffled, queue, waiting);
+                    tracer, saving, shuffled, queue, waiting, kept);
         }
 
         State wanting(Path value, int place) {
             return new State(folder, pictures, listed, place, Optional.of(value), reading, shown, held, radius,
-                    thumbs, picks, picking, tracer, saving, shuffled, queue, waiting);
+                    thumbs, picks, picking, tracer, saving, shuffled, queue, waiting, kept);
         }
 
         State reading(Optional<Path> value) {
             return new State(folder, pictures, listed, at, wanted, value, shown, held, radius, thumbs, picks, picking,
-                    tracer, saving, shuffled, queue, waiting);
+                    tracer, saving, shuffled, queue, waiting, kept);
         }
 
         State shown(Optional<Path> value) {
             return new State(folder, pictures, listed, at, wanted, reading, value, held, radius, thumbs, picks,
-                    picking, tracer, saving, shuffled, queue, waiting);
+                    picking, tracer, saving, shuffled, queue, waiting, kept);
         }
 
         State held(List<Held> value) {
             return new State(folder, pictures, listed, at, wanted, reading, shown, value, radius, thumbs, picks,
-                    picking, tracer, saving, shuffled, queue, waiting);
+                    picking, tracer, saving, shuffled, queue, waiting, kept);
         }
 
         State radius(int value) {
             return new State(folder, pictures, listed, at, wanted, reading, shown, held, value, thumbs, picks,
-                    picking, tracer, saving, shuffled, queue, waiting);
+                    picking, tracer, saving, shuffled, queue, waiting, kept);
         }
 
         State thumbs(List<Path> value) {
             return new State(folder, pictures, listed, at, wanted, reading, shown, held, radius, value, picks,
-                    picking, tracer, saving, shuffled, queue, waiting);
+                    picking, tracer, saving, shuffled, queue, waiting, kept);
         }
 
         /** Asking for a dialog with the next id, or, with none, no longer asking. */
         State picking(Optional<Picking> value) {
             long ids = value.map(Picking::id).orElse(picks);
             return new State(folder, pictures, listed, at, wanted, reading, shown, held, radius, thumbs, ids, value,
-                    tracer, saving, shuffled, queue, waiting);
+                    tracer, saving, shuffled, queue, waiting, kept);
         }
 
         State tracer(Tracer value) {
             return new State(folder, pictures, listed, at, wanted, reading, shown, held, radius, thumbs, picks,
-                    picking, value, saving, shuffled, queue, waiting);
+                    picking, value, saving, shuffled, queue, waiting, kept);
         }
 
         /** Writing a file beside {@code value}, a trace's save or a conversion; none, writing nothing. */
         State saving(Optional<Path> value) {
             return new State(folder, pictures, listed, at, wanted, reading, shown, held, radius, thumbs, picks,
-                    picking, tracer, value, shuffled, queue, waiting);
+                    picking, tracer, value, shuffled, queue, waiting, kept);
         }
 
         /** The folder in {@code order}, at the same picture; {@code by}, shuffled by that seed, or none, by name. */
@@ -309,17 +354,22 @@ public final class Viewer {
             List<Path> ordered = order(pictures, by);
             int place = wanted.map(ordered::indexOf).orElse(-1);
             return new State(folder, ordered, listed, place, wanted, reading, shown, held, radius, thumbs, picks,
-                    picking, tracer, saving, by, queue, waiting);
+                    picking, tracer, saving, by, queue, waiting, kept);
         }
 
         State queue(ConvertQueue value) {
             return new State(folder, pictures, listed, at, wanted, reading, shown, held, radius, thumbs, picks,
-                    picking, tracer, saving, shuffled, value, waiting);
+                    picking, tracer, saving, shuffled, value, waiting, kept);
         }
 
         State waiting(Optional<Waiting> value) {
             return new State(folder, pictures, listed, at, wanted, reading, shown, held, radius, thumbs, picks,
-                    picking, tracer, saving, shuffled, queue, value);
+                    picking, tracer, saving, shuffled, queue, value, kept);
+        }
+
+        State kept(Kept value) {
+            return new State(folder, pictures, listed, at, wanted, reading, shown, held, radius, thumbs, picks,
+                    picking, tracer, saving, shuffled, queue, waiting, value);
         }
 
         boolean holds(Path p) {
@@ -355,7 +405,10 @@ public final class Viewer {
                 .on(Messages.QUEUE_ACT_TOPIC, b.step("queue act", Viewer::act))
                 .on(Messages.SAVE_ROLES_TOPIC, b.step("save roles", Viewer::saveRoles))
                 .on(Messages.WRITTEN_TOPIC, b.step("trace written", Viewer::written))
-                .on(Messages.SDG_WRITTEN_TOPIC, b.step("drawing written", Viewer::drawingWritten));
+                .on(Messages.SDG_WRITTEN_TOPIC, b.step("drawing written", Viewer::drawingWritten))
+                .on(Messages.PREFS_READ_TOPIC, b.step("settings read", Viewer::prefsRead))
+                .on(Messages.CHANGE_PREFS_TOPIC, b.step("setting changed", Viewer::prefsChanged))
+                .on(Messages.PREFS_SAVED_TOPIC, b.step("settings saved", Viewer::prefsSaved));
         ledger = b.build(inbox, "viewer", CAPACITY);
     }
 
@@ -366,12 +419,55 @@ public final class Viewer {
 
     // ------------------------------------------------------------------ the steps
 
-    /** The main window exists: ask where to start. Any other window opening (the framework's About) changes nothing. */
+    /**
+     * The main window exists: ask where to start, and what the settings are, in no order. Any other window opening (the
+     * framework's About, Settings) changes nothing.
+     */
     static State begin(State s, WindowOpened opened, Out out) {
         if (opened.main()) {
             out.send(Messages.RECALL_TOPIC, new Recall());
+            out.send(Messages.READ_PREFS_TOPIC, new ReadPrefs());
         }
         return s;
+    }
+
+    // ------------------------------------------------------------------ the settings (docs/settings.md)
+
+    /** The store is read: its settings are what is set, and said. Read once; a second answer changes nothing. */
+    static State prefsRead(State s, PrefsRead r, Out out) {
+        if (s.kept().read()) {
+            return s;
+        }
+        State next = s.kept(s.kept().wasRead(r.prefs()));
+        out.send(Messages.PREFS_TOPIC, new Prefs(next.kept().prefs()));
+        return next;
+    }
+
+    /**
+     * The person changed a setting: it is said to everyone and saved. Before the store is read there is nothing to
+     * change from (the Settings window shows nothing to touch until then), so a change that arrives anyway is dropped.
+     */
+    static State prefsChanged(State s, ChangePrefs c, Out out) {
+        if (!s.kept().read() || c.prefs().equals(s.kept().prefs())) {
+            return s;
+        }
+        State next = s.kept(s.kept().prefs(c.prefs()));
+        out.send(Messages.PREFS_TOPIC, new Prefs(next.kept().prefs()));
+        return next.kept().saving() ? next.kept(next.kept().changedWhileSaving()) : savePrefs(next, out);
+    }
+
+    /** A save answered: if the settings changed meanwhile, save them again, else nothing is in flight. */
+    static State prefsSaved(State s, PrefsSaved p, Out out) {
+        if (p.seq() != s.kept().saves()) {
+            return s;
+        }
+        return s.kept().unsaved() ? savePrefs(s, out) : s.kept(s.kept().saveLanded());
+    }
+
+    private static State savePrefs(State s, Out out) {
+        State next = s.kept(s.kept().nextSave());
+        out.send(Messages.SAVE_PREFS_TOPIC, new SavePrefs(next.kept().saves(), next.kept().prefs()));
+        return next;
     }
 
     /** Read the file asked for, if any, and list its folder, both at once. */

@@ -890,4 +890,60 @@ public final class Messages {
      */
     public record Thumb(Path path, Optional<Feed> feed, int width, int height) {
     }
+
+    // ------------------------------------------------------------------ the settings (docs/settings.md)
+
+    /**
+     * Everything Rasterware keeps between runs: what the Settings window changes. A value, crossing in the messages
+     * below; {@link #DEFAULT} is the first run's, and what a missing or malformed setting reads as.
+     */
+    public record Preferences(Decoding decoding) {
+        public static final Preferences DEFAULT = new Preferences(Decoding.AUTOMATIC);
+
+        public Preferences withDecoding(Decoding value) {
+            return new Preferences(value);
+        }
+    }
+
+    /** Read the settings from the store: asked when the main window opens, beside {@link Recall}. */
+    public static final Topic<ReadPrefs> READ_PREFS_TOPIC = Topic.edge(ReadPrefs.class);
+
+    public record ReadPrefs() {
+    }
+
+    /** {@link ReadPrefs}' answer: the settings as the store keeps them, the first run's where it keeps none. */
+    public static final Topic<PrefsRead> PREFS_READ_TOPIC = Topic.edge(PrefsRead.class);
+
+    public record PrefsRead(Preferences prefs) {
+    }
+
+    /**
+     * What is set now, said by the viewer whenever it changes: what the Settings window shows, and what decides with a
+     * setting reads. None until the store has been read.
+     */
+    public static final Topic<Prefs> PREFS_TOPIC = Topic.state(Prefs.class);
+
+    public record Prefs(Preferences prefs) {
+    }
+
+    /** The person changed a setting: the settings as the window shows them, with the one touched changed. */
+    public static final Topic<ChangePrefs> CHANGE_PREFS_TOPIC = Topic.edge(ChangePrefs.class);
+
+    public record ChangePrefs(Preferences prefs) {
+    }
+
+    /**
+     * Write every setting and save the store. Numbered, and one in flight at a time: jobs are in no order, so the
+     * viewer sends the next only when this one has answered.
+     */
+    public static final Topic<SavePrefs> SAVE_PREFS_TOPIC = Topic.edge(SavePrefs.class);
+
+    public record SavePrefs(long seq, Preferences prefs) {
+    }
+
+    /** {@link SavePrefs}' answer: blank when it was saved, else why not, as the person is told it. */
+    public static final Topic<PrefsSaved> PREFS_SAVED_TOPIC = Topic.edge(PrefsSaved.class);
+
+    public record PrefsSaved(long seq, String problem) {
+    }
 }
