@@ -98,6 +98,8 @@ class ViewerTest {
                 Messages.CONVERT_QUEUE_TOPIC)) {
             listen(heard, t);
         }
+        // The settings read, as at every launch: until they are, nothing is shown (SettingsTest).
+        tell(Messages.PREFS_READ_TOPIC, new Messages.PrefsRead(Messages.Preferences.DEFAULT));
     }
 
     @AfterEach
@@ -479,14 +481,14 @@ class ViewerTest {
     void aPictureShownSaysWhichSideOfTheOneBeforeItIs() {
         tell(Messages.RECALLED_TOPIC, new Recalled(FOLDER, Optional.of(B)));
         tell(Messages.PICTURED_TOPIC, read(B));
-        assertEquals(List.of(new Show(B, 0)), took(Show.class), "the first picture has nothing to come in beside");
+        assertEquals(List.of(new Show(B, 0, Decoding.AUTOMATIC)), took(Show.class), "the first picture has nothing to come in beside");
         tell(Messages.LISTED_TOPIC, new Listed(FOLDER, List.of(A, B, C, D)));
         answerAll();
         tell(Messages.STEP_TOPIC, new Step(1));
-        assertEquals(List.of(new Show(C, 1)), took(Show.class), "later in the folder: in from the right");
+        assertEquals(List.of(new Show(C, 1, Decoding.AUTOMATIC)), took(Show.class), "later in the folder: in from the right");
         tell(Messages.EDGE_TOPIC, new Edge(false));
         answerAll();
-        assertEquals(List.of(new Show(A, -1)), took(Show.class), "earlier: in from the left");
+        assertEquals(List.of(new Show(A, -1, Decoding.AUTOMATIC)), took(Show.class), "earlier: in from the left");
     }
 
     // ------------------------------------------------------------------ tracing (docs/trace.md)

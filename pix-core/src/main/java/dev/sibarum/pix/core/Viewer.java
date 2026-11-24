@@ -433,14 +433,17 @@ public final class Viewer {
 
     // ------------------------------------------------------------------ the settings (docs/settings.md)
 
-    /** The store is read: its settings are what is set, and said. Read once; a second answer changes nothing. */
+    /**
+     * The store is read: its settings are what is set, and said, and a picture held while they were being read is shown
+     * now. Read once; a second answer changes nothing.
+     */
     static State prefsRead(State s, PrefsRead r, Out out) {
         if (s.kept().read()) {
             return s;
         }
         State next = s.kept(s.kept().wasRead(r.prefs()));
         out.send(Messages.PREFS_TOPIC, new Prefs(next.kept().prefs()));
-        return next;
+        return advance(next, out);
     }
 
     /**
@@ -812,14 +815,16 @@ public final class Viewer {
     }
 
     /**
-     * Show the wanted picture if it is held and not shown yet; then, if nothing is being read, read the wanted picture
+     * Show the wanted picture if it is held and not shown yet, once the settings are read (a video is played as they
+     * say, so it waits for them, as reading goes on); then, if nothing is being read, read the wanted picture
      * if it is not held, or else the nearest neighbour that is not.
      */
     private static State advance(State s, Out out) {
         State next = s;
         Optional<Path> wanted = next.wanted();
-        if (wanted.isPresent() && !wanted.equals(next.shown()) && next.holds(wanted.get())) {
-            out.send(Messages.SHOW_TOPIC, new Show(wanted.get(), side(next, next.shown(), wanted.get())));
+        if (wanted.isPresent() && !wanted.equals(next.shown()) && next.holds(wanted.get()) && next.kept().read()) {
+            out.send(Messages.SHOW_TOPIC, new Show(wanted.get(), side(next, next.shown(), wanted.get()),
+                    next.kept().prefs().decoding()));
             next = touched(next.shown(wanted), wanted.get());
         }
         if (next.reading().isPresent()) {

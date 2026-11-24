@@ -87,10 +87,12 @@ public final class Messages {
      * Show the picture held for this path. It is always held first: both travel from the viewer, in order. {@code side}
      * is where it is from the picture shown before, in the folder: 1 later, -1 earlier, so it is thrown in from that
      * side; 0 when there was none, or either is not in the folder (a picture opened), and it simply replaces it.
+     * {@code decoding} is how a video is decoded if it plays: the settings as they are when it is shown, which is never
+     * before they have been read (docs/settings.md).
      */
     public static final Topic<Show> SHOW_TOPIC = Topic.edge(Show.class);
 
-    public record Show(Path path, int side) {
+    public record Show(Path path, int side, Decoding decoding) {
     }
 
     /**

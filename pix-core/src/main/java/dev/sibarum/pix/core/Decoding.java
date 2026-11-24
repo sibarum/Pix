@@ -30,6 +30,11 @@ public enum Decoding {
         return says;
     }
 
+    /** Whether the GPU's decoder may be used: what the codec is told when a video is played ({@code Player.gpuDecoding}). */
+    public boolean gpuAllowed() {
+        return this == AUTOMATIC;
+    }
+
     /** What the store keeps: the constant's name, so a label reworded later still reads back. */
     String key() {
         return name().toLowerCase(java.util.Locale.ROOT);

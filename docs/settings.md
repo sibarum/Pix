@@ -4,10 +4,9 @@ Proposed 2026-11-23, before any code was written against it, as `CLAUDE.md` asks
 `Recipes` or a lane; approved the same day. The precedent is MainFrame's (`mainframe/docs/settings.md`, built), copied
 where it fits: the same store, the same shape of messages, the same window.
 
-**Where it stands:** step 1 is in (the store, the window, Video decoding), except that the choice does not reach the
-codec yet: it waits on the call the decoder worker's GPU work adds (*Order of work*, below). Two things changed from the
-proposal in the building, both below: the settings are read by a job of their own, `ReadSettings`, not by `Begin`, and a
-save waits for the one in flight rather than being numbered past it.
+**Where it stands:** step 1 is in: the store, the window, and Video decoding reaching the codec. Two things changed
+from the proposal in the building, both below: the settings are read by a job of their own, `ReadSettings`, not by
+`Begin`, and a save waits for the one in flight rather than being numbered past it.
 
 ## What it holds
 
@@ -113,8 +112,11 @@ their choices carry over, as MainFrame kept its 0.1 keys.
 Each lands on its own, with its test and its ottermate check.
 
 1. **The store, the window and Video decoding**: read at launch, shown, changed, saved, read back on the next run.
-   *In, 2026-11-23*, but for the value reaching the codec, which waits on the call the GPU decoding adds to
-   vexelray-codec (being built) and is a slice of its own once it lands.
+   *In, 2026-11-23.* The choice reaches the codec with each picture shown: `Show` carries it, and the view sets
+   `Player.gpuDecoding` from it just before a player opens. The viewer shows nothing until the settings are read, so
+   a launch set to CPU only never opens its first video on the GPU because the store was read late (jobs are in no
+   order). Seen: launched on CPU only, an H.264 video played a minute with no GPU decoder; switched to Automatic, the
+   same video opened again went to the GPU 2.6 s in.
 2. **Remembered**: Keep shown, Shuffle, the volume and mute, read at launch and saved as they change.
 3. **Scaling**: the eight filters, moving and at rest, which is also the feature itself (TODO, *Sharp at rest*).
 4. **Backdrop**: Auto, Dark, Light and Checker, also the feature itself (TODO, *The backdrop*).

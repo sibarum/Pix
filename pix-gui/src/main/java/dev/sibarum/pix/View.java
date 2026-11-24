@@ -654,6 +654,8 @@ final class View {
         shades[NOTE] = shades[NOTE].toward(feed == null ? 1f : 0f, now);
         onLayer[front] = feed == null ? null : p;
         shown = p;
+        // Settings' Video decoding, as the viewer said it with this picture: the codec reads it when the player opens.
+        Player.gpuDecoding(m.decoding().gpuAllowed());
         play(p);
         state = new Drawing(ui.layer(front), ui.layer(1 - front), Lens.fitted(acrossPx(fit), downPx(fit), stageW, stageH),
                 toss, state.faded(), state.fade(), state.cells(), state.glide(), List.of(shades), state.compare(), state.peel(),

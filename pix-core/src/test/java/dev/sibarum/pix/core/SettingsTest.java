@@ -1,15 +1,20 @@
 package dev.sibarum.pix.core;
 
 import dev.sibarum.pix.core.Messages.ChangePrefs;
+import dev.sibarum.pix.core.Messages.Pictured;
 import dev.sibarum.pix.core.Messages.Preferences;
 import dev.sibarum.pix.core.Messages.Prefs;
 import dev.sibarum.pix.core.Messages.PrefsRead;
 import dev.sibarum.pix.core.Messages.PrefsSaved;
 import dev.sibarum.pix.core.Messages.ReadPrefs;
 import dev.sibarum.pix.core.Messages.Recall;
+import dev.sibarum.pix.core.Messages.Recalled;
 import dev.sibarum.pix.core.Messages.SavePrefs;
+import dev.sibarum.pix.core.Messages.Show;
+import dev.sibarum.pix.core.Messages.Thumb;
 import dev.vexelray.framework.core.CloseRequested;
 import dev.vexelray.framework.core.WindowOpened;
+import dev.vexelray.gui.core.Feed;
 import dev.vexelray.gui.core.app.Settings;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +30,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -47,7 +53,7 @@ class SettingsTest {
         new Viewer(tick.inbox("viewer"));
         Inbox heard = tick.inbox("heard");
         for (Topic<?> t : List.of(Messages.RECALL_TOPIC, Messages.READ_PREFS_TOPIC, Messages.PREFS_TOPIC,
-                Messages.SAVE_PREFS_TOPIC)) {
+                Messages.SAVE_PREFS_TOPIC, Messages.SHOW_TOPIC)) {
             listen(heard, t);
         }
     }
@@ -132,6 +138,30 @@ class SettingsTest {
         tell(Messages.PREFS_SAVED_TOPIC, new PrefsSaved(1, "Could not save settings: the disk is full"));
         tell(Messages.CHANGE_PREFS_TOPIC, new ChangePrefs(Preferences.DEFAULT));
         assertEquals(List.of(new SavePrefs(2, Preferences.DEFAULT)), took(SavePrefs.class));
+    }
+
+    @Test
+    void aPictureReadBeforeTheSettingsIsShownOnceTheyAreAndPlaysAsTheySay() {
+        Path folder = Path.of("/pictures").toAbsolutePath();
+        Path clip = folder.resolve("clip.mp4");
+        tell(Messages.RECALLED_TOPIC, new Recalled(folder, Optional.of(clip)));
+        tell(Messages.PICTURED_TOPIC, new Pictured(clip, Optional.of(Feed.of(2, 2, 1, false)), 2, 2, "H.264 video", 100,
+                new Thumb(clip, Optional.empty(), 0, 0)));
+        assertEquals(List.of(), took(Show.class), "not shown before the settings say how it plays");
+        tell(Messages.PREFS_READ_TOPIC, new PrefsRead(CPU));
+        assertEquals(List.of(new Show(clip, 0, Decoding.CPU)), took(Show.class));
+    }
+
+    @Test
+    void aPictureShownAfterAChangePlaysAsTheChangeSays() {
+        Path folder = Path.of("/pictures").toAbsolutePath();
+        Path clip = folder.resolve("clip.mp4");
+        tell(Messages.PREFS_READ_TOPIC, new PrefsRead(Preferences.DEFAULT));
+        tell(Messages.CHANGE_PREFS_TOPIC, new ChangePrefs(CPU));
+        tell(Messages.RECALLED_TOPIC, new Recalled(folder, Optional.of(clip)));
+        tell(Messages.PICTURED_TOPIC, new Pictured(clip, Optional.of(Feed.of(2, 2, 1, false)), 2, 2, "H.264 video", 100,
+                new Thumb(clip, Optional.empty(), 0, 0)));
+        assertEquals(List.of(new Show(clip, 0, Decoding.CPU)), took(Show.class));
     }
 
     @Test
