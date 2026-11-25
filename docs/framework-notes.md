@@ -786,3 +786,27 @@ given an anchor node, a side (above, below) and any node for its body, that plac
 inside the window, flipped when there is no room), claims Esc at `VISIBLE` while open, closes on a left click outside
 the body and the anchor, and says so as a message (`Popover.Closed`) so the view can unmark its button. Ancestry,
 not an id set, as `Select` found.
+
+## FN-51 · Dragging another window over Rasterware dragged the picture under it 🔬
+
+*Fixed upstream in tactroller `b12cfe8` (develop, 1.4-SNAPSHOT); Rasterware has it once it is built again against
+that jar.* The long-standing "focus bug". With MainFrame lying over a playing video, pressing on MainFrame and
+dragging it in a circle also dragged the video inside Rasterware's stage, as if the drag were Rasterware's. No
+workaround in Rasterware: the cause is in tactroller's Windows backend, and nothing above it can tell the press
+was another window's.
+
+The cause. Raw input hands every click on the desktop to every VexelRay process. `WindowsInputBackend.acceptButton`
+already dropped a press that another window was drawn over, when the press happened (tactroller `408cb23`). But the
+frame's poll reads the buttons from the whole desktop (`GetAsyncKeyState`), so it kept saying LEFT was held, and
+`EdgeLedger` (tactroller-api), finding a button held that it never saw go down, made the press up itself, at the
+frame's time and cursor. `InputPublisher` then judged that press by where the cursor was at that frame. The window
+being dragged follows the cursor late, so once a frame found the cursor ahead of it, out over Rasterware, Rasterware
+took the made-up press. From then on every move went to Rasterware too, because motion follows a press it holds.
+The keyboard had the same shape and was fixed the same way (tactroller `a5cfa4f`). The mouse half was fixed at press
+time but still came back in through the poll.
+
+The fix: the backend remembers a withheld press per button and leaves that button out of the poll until its release
+arrives, or until a poll finds the button up. Tested in tactroller's `PointerTargetGateTest` with two stacked scratch
+windows. Seen by the person: not yet. To check, rebuild and reinstall the native Rasterware, then run the repro
+again. Linux (`LinuxInputBackend`) polls the global button mask (`XQueryPointer`) into the same ledger. X11's
+implicit grab makes this less likely to bite there, but nothing stops it, and it has not been tried.
