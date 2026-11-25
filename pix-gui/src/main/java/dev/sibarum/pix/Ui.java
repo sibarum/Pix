@@ -114,10 +114,8 @@ final class Ui {
     private boolean drawing;
     private boolean kept;
     private boolean tracing;
-    /** The bar's zoom: − and + either side of how large the picture is. */
-    private final IconButton zoomOut;
-    private final IconButton zoomIn;
-    private final Node zoomLevel;
+    /** The bar's zoom: how large the picture is, as the button that opens the pad of transforms over it. */
+    private final Pad pad;
     private final Node zoom;
     /** A video with sound's Mute and volume, in the zoom's row, and the slider's width: as 0.1's, though not grown. */
     private final IconButton mute;
@@ -250,15 +248,7 @@ final class Ui {
             strip.append(cells[i]);
         }
 
-        zoomOut = new IconButton(gui, Icon.MINUS, "Zoom out").size(TOOL, TOOL_ICON).tip("Zoom out");
-        zoomIn = new IconButton(gui, Icon.PLUS, "Zoom in").size(TOOL, TOOL_ICON).tip("Zoom in");
-        zoomLevel = gui.text(FIT).wordWrap(false).textSize(DETAIL_TEXT).textColor(Role.INK);
-        gui.landmark(Landmarks.ZOOM_OUT, zoomOut.node());
-        gui.landmark(Landmarks.ZOOM_IN, zoomIn.node());
-        gui.landmark(Landmarks.ZOOM, zoomLevel);
-        // As wide as its longest word, so the buttons either side stay put as it changes.
-        Node level = gui.row().width(ZOOM_LEVEL_W).justify(Justify.CENTER).alignItems(AlignItems.CENTER)
-                .scroll(false, false).children(zoomLevel);
+        pad = new Pad(gui);
         // A video with sound: Mute and its volume, before the zoom and in its row, so the filmstrip gives way to them
         // as it does to the zoom. Hidden but for a video with sound.
         mute = new IconButton(gui, Icon.VOLUME_HIGH, "Mute").size(TOOL, TOOL_ICON).tip("Mute (M)");
@@ -269,7 +259,7 @@ final class Ui {
         sound = gui.row().alignItems(AlignItems.CENTER).scroll(false, false).visible(false)
                 .children(mute.node(), volume.node(), gui.box().width(MARGIN));
         zoom = gui.row().alignItems(AlignItems.CENTER).scroll(false, false)
-                .children(sound, zoomOut.node(), level, zoomIn.node());
+                .children(sound, pad.button());
 
         keep = new IconButton(gui, Icon.PIN_UP, "Keep shown").toggle(true).size(TOOL, TOOL_ICON)
                 .tip("Keep shown");
@@ -312,7 +302,7 @@ final class Ui {
 
         gui.root().direction(Direction.COLUMN)
                 .background(Role.PAGE)
-                .children(titleBar.node(), middle, bar);
+                .children(titleBar.node(), middle, bar, pad.node());
     }
 
     /** A column the stage's height, floating at {@code x}, with {@code button} halfway up it. */
@@ -363,14 +353,14 @@ final class Ui {
         return dots[i];
     }
 
-    /** What fades when the pointer rests: the bar, and the columns Previous and Next are in. */
+    /** What fades when the pointer rests: the bar, the columns Previous and Next are in, and the pad. */
     List<Node> faded() {
-        return List.of(bar, previousSide, nextSide);
+        return List.of(bar, previousSide, nextSide, pad.node());
     }
 
-    /** What the pointer may rest on without the controls fading: the bar, Previous and Next. */
+    /** What the pointer may rest on without the controls fading: the bar, Previous, Next and the pad. */
     Node[] controls() {
-        return new Node[] {bar, previous.node(), next.node()};
+        return new Node[] {bar, previous.node(), next.node(), pad.node()};
     }
 
     /** The bar, whose content width is what the words, the strip and the tools share. */
@@ -461,16 +451,12 @@ final class Ui {
 
     /** What the zoom says: {@link #FIT}, or a percent of the picture's own pixels. */
     void zoomLevel(String text) {
-        zoomLevel.text(text);
+        pad.level(text);
     }
 
-    /** The addresses − and + press with. */
-    String zoomOutAddress() {
-        return zoomOut.address();
-    }
-
-    String zoomInAddress() {
-        return zoomIn.address();
+    /** The transforms: the bar's button and the pad it opens. */
+    Pad pad() {
+        return pad;
     }
 
     /** Mute and the volume shown, for a video with sound, or hidden. */

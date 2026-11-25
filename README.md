@@ -88,7 +88,7 @@ coming back when it moves. Left to right:
   what the picture is; the place stays.
 - **The filmstrip**: the neighbours as thumbnails, the picture in the middle and marked, three to fifteen cells in at
   most half the bar. A click shows that picture; a step glides the thumbnails into their new cells.
-- **The zoom**, − and + stepping between stops of the picture's own pixels.
+- **The zoom**, a button saying how large the picture is, which opens a pad of transforms upward over it: zoom in and out, the quarter turns, the mirrors, upright, actual size, and Fit in the middle (`Pad`).
 - **The tools**: Trace for a raster or Layers for a drawing, and Details.
 - **The pin**, *Keep shown*: the bar and the arrows never fade, and the bar takes room of its own below the picture.
 

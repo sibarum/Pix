@@ -66,7 +66,10 @@ import dev.vexelray.fields.sdg.Sdg;
 import dev.vexelray.gui.core.Node;
 import dev.vexelray.gui.core.NodeEvent;
 import dev.vexelray.gui.core.input.CursorShape;
+import dev.vexelray.gui.core.input.ClickEvent;
 import dev.vexelray.gui.core.input.DragEvent;
+import dev.vexelray.gui.core.layout.SemanticSnapshot;
+import sibarum.tactroller.api.MouseButton;
 import dev.vexelray.gui.core.input.Menu;
 import dev.vexelray.gui.core.input.PinchEvent;
 import dev.vexelray.gui.core.input.Shortcut;
@@ -383,8 +386,17 @@ final class View {
     private Set<Path> thumbsDrawn = Set.of();
 
     /** Whether the pointer is on each of {@link Ui#controls}, and whether Keep shown is on. */
-    private final boolean[] over = new boolean[3];
+    private final boolean[] over = new boolean[4];
     private boolean kept;
+
+    /**
+     * The pad of transforms open over the bar; its button's left edge and width, and the bar's top, px, as last laid
+     * out: the pad opens centred over the one and clear of the other.
+     */
+    private boolean transforming;
+    private float padButtonX;
+    private float padButtonW;
+    private float barY;
 
     View(Gui gui, Keymap keys, Ui ui, Sender<Step> step, Sender<Edge> edge, Sender<Go> go, Sender<Span> span,
          Sender<Open> open, Sender<WindowCommand> window, Sender<FitKey> fitKey, Sender<ZoomKey> zoomKey,
@@ -409,6 +421,10 @@ final class View {
         this.open = open;
         gui.hear(ui.bar(), NodeEvent.RESIZE, layout -> {
             barW = layout.content().w();
+            barY = layout.rect().y();
+            if (transforming) {
+                placePad();
+            }
             sizeStrip();
         });
         gui.hear(ui.zoomNode(), NodeEvent.RESIZE, layout -> {
@@ -419,8 +435,26 @@ final class View {
             if (measured(layout)) {
                 remPx = layout.rect().w() / Ui.TOOL_REM;
                 sizeStrip();
+                if (transforming) {
+                    placePad();
+                }
             }
         });
+        // The pad of transforms: its button opens and closes it, it follows its button as the bar moves, its round
+        // middle key fits the picture, and a click anywhere else closes it. The tree's clicks are read for that, in a
+        // mailbox of the widgets' tick as MainFrame reads them, since a click away is a click on something else.
+        gui.hear(ui.pad().button(), NodeEvent.CLICK, c -> transform(!transforming));
+        gui.hear(ui.pad().button(), NodeEvent.RESIZE, layout -> {
+            if (measured(layout)) {
+                padButtonX = layout.rect().x();
+                padButtonW = layout.rect().w();
+                if (transforming) {
+                    placePad();
+                }
+            }
+        });
+        gui.hear(ui.pad().fit(), NodeEvent.CLICK, c -> fitKey(new FitKey()));
+        gui.mailbox(gui.clicks(), this::clicked, 64);
         for (int i = 0; i < Strip.MOST; i++) {
             int at = i;
             gui.hear(ui.cell(i), NodeEvent.CLICK, c -> {
@@ -444,7 +478,7 @@ final class View {
             if (p.over()) {
                 wake();
             } else {
-                fade(kept ? state.fade().held(System.nanoTime()) : state.fade().gone(System.nanoTime()));
+                fade(kept || transforming ? state.fade().held(System.nanoTime()) : state.fade().gone(System.nanoTime()));
             }
         });
         Node[] controls = ui.controls();
@@ -687,6 +721,9 @@ final class View {
             paintConvert();
         }
         ui.kind(traceable(p), p.drawing().isPresent());
+        if (transforming) {
+            paintPad();
+        }
         if (informing) {
             paintDetails();
         }
@@ -747,6 +784,9 @@ final class View {
     public void caption(Caption m) {
         ui.name(m.name(), m.title());
         ui.splash(m.name().isEmpty());
+        if (m.name().isEmpty()) {
+            transform(false);   // its button goes with the splash, so nothing is left to close it
+        }
         if (shown == null || !m.name().equals(String.valueOf(shown.path().getFileName()))) {
             say(Details.KIND, "");
             say(Details.BYTES, "");
@@ -802,6 +842,10 @@ final class View {
     /** Esc leaves full screen; in the window, it closes Rasterware, by the route the close button takes. */
     @Subscribe
     public void escKey(EscKey k) {
+        if (transforming) {
+            transform(false);
+            return;
+        }
         if (informing) {
             closeDetails();
             return;
@@ -877,10 +921,8 @@ final class View {
             step.send(new Step(-1));
         } else if (p.button().equals(ui.nextAddress())) {
             step.send(new Step(1));
-        } else if (p.button().equals(ui.zoomOutAddress())) {
-            look(state.lens().stepped(-1, own(), System.nanoTime()));
-        } else if (p.button().equals(ui.zoomInAddress())) {
-            look(state.lens().stepped(1, own(), System.nanoTime()));
+        } else if (padKey(p.button())) {
+            return;
         } else if (p.button().equals(ui.keepAddress())) {
             kept = !kept;
             ui.keep(kept);
@@ -936,6 +978,101 @@ final class View {
         }
     }
 
+    // ------------------------------------------------------------------ the pad of transforms
+
+    /**
+     * A key of the pad, pressed: what its chord does, the pad left open so the next press is one click. False for a
+     * button that is not one of its keys.
+     */
+    private boolean padKey(String button) {
+        Pad pad = ui.pad();
+        long now = System.nanoTime();
+        if (button.equals(pad.zoomInAddress())) {
+            look(state.lens().stepped(1, own(), now));
+        } else if (button.equals(pad.zoomOutAddress())) {
+            look(state.lens().stepped(-1, own(), now));
+        } else if (button.equals(pad.actualAddress())) {
+            lensKey(new LensKey(0));
+        } else if (button.equals(pad.turnCwAddress())) {
+            turnKey(TurnKey.CLOCKWISE);
+        } else if (button.equals(pad.turnCcwAddress())) {
+            turnKey(TurnKey.COUNTER_CLOCKWISE);
+        } else if (button.equals(pad.mirrorHAddress())) {
+            turnKey(TurnKey.MIRROR_H);
+        } else if (button.equals(pad.mirrorVAddress())) {
+            turnKey(TurnKey.MIRROR_V);
+        } else if (button.equals(pad.uprightAddress())) {
+            if (!tracing && !layering) {
+                turnTo(Turn.UPRIGHT);
+            }
+        } else {
+            return false;
+        }
+        return true;
+    }
+
+    /** The pad opened above its button, or closed: its button's click, a click away from both, and Esc. */
+    private void transform(boolean open) {
+        if (open == transforming) {
+            return;
+        }
+        transforming = open;
+        if (open) {
+            paintPad();
+            placePad();
+        }
+        ui.pad().open(open);
+        wake();
+    }
+
+    /** Which keys can do anything now: no turn while Trace or Layers lies over the picture, no mirror for a drawing. */
+    private void paintPad() {
+        ui.pad().can(!tracing && !layering, shown == null || shown.drawing().isEmpty());
+    }
+
+    /**
+     * The pad centred over its button and a little above the bar, in rem from the window's corner; the layout keeps it
+     * inside the window, so near the right edge it slides in.
+     */
+    private void placePad() {
+        if (!(remPx > 0f) || !(padButtonW > 0f)) {
+            return;
+        }
+        float x = (padButtonX + padButtonW / 2f) / remPx - Pad.SIDE_REM / 2f;
+        float y = barY / remPx - Pad.SIDE_REM - Pad.LIFT_REM;
+        ui.pad().at(Math.max(0f, x), Math.max(0f, y));
+    }
+
+    /**
+     * Any click in the window, while the pad is open: one on neither the pad nor its button closes it, and still does
+     * what it does (the button's own click toggles it). Left clicks only, as the framework's menus go.
+     */
+    private void clicked(ClickEvent e) {
+        if (!transforming || e.button() != MouseButton.LEFT) {
+            return;
+        }
+        if (!within(e.nodeId(), ui.pad().node().id()) && !within(e.nodeId(), ui.pad().button().id())) {
+            transform(false);
+        }
+    }
+
+    /** Whether {@code nodeId} is {@code ancestorId} or under it, walking up the parents the read-model publishes. */
+    private boolean within(long nodeId, long ancestorId) {
+        SemanticSnapshot snapshot = gui.semanticSnapshot();
+        long at = nodeId;
+        while (at >= 0) {
+            if (at == ancestorId) {
+                return true;
+            }
+            long parent = snapshot.node(at).parentId();
+            if (parent == at) {
+                return false;   // a node its own parent is a broken snapshot, not a loop to follow (as Select has it)
+            }
+            at = parent;
+        }
+        return false;
+    }
+
     // ------------------------------------------------------------------ tracing (docs/trace.md)
 
     /** T, or Trace in the bar: the panel opened on the picture shown, if it is one made of pixels, or closed. */
@@ -950,6 +1087,9 @@ final class View {
             turnTo(Turn.UPRIGHT);
             tracing = true;
             ui.tracing(true);
+            if (transforming) {
+                paintPad();
+            }
             ui.tracePanel().split(split * 100f);
             compare();
             retrace();
@@ -1084,6 +1224,9 @@ final class View {
         layering = true;
         picked = -1;
         ui.layering(true);
+        if (transforming) {
+            paintPad();
+        }
         loadLayers();
     }
 
@@ -1243,6 +1386,9 @@ final class View {
         drawingShown = null;
         java.util.Arrays.fill(images, null);
         ui.layering(false);
+        if (transforming) {
+            paintPad();
+        }
         peel();
     }
 
@@ -1503,6 +1649,9 @@ final class View {
         traced = null;
         splitting = false;
         ui.tracing(false);
+        if (transforming) {
+            paintPad();
+        }
         tracingOut.send(new Tracing(Optional.empty(), settings));
     }
 
@@ -1663,8 +1812,8 @@ final class View {
      */
     private void wake() {
         long now = System.nanoTime();
-        boolean onOne = over[0] || over[1] || over[2];
-        fade(kept || onOne ? state.fade().held(now) : state.fade().woken(now));
+        boolean onOne = over[0] || over[1] || over[2] || over[3];
+        fade(kept || transforming || onOne ? state.fade().held(now) : state.fade().woken(now));
     }
 
     private void fade(Fade fade) {

@@ -769,3 +769,20 @@ stack. What it costs: the pointer sits over a film or a picture shown full scree
 `CursorShape.NONE` (a null cursor on Win32 and an empty pixmap cursor on X11), which the window shows only while it
 is over the client area, so the title bar and the OS's own frame keep theirs; with the window's focus published
 (FN-41), a view hides it from its asked half or a message, and every video player and slideshow on the stack has it.
+
+## FN-50 · No popover: a panel of the application's own, opened from a button and closed by a click away 🔬
+
+Wanted (2026-11-25): the bar's zoom as a button that opens a pad of transforms upward over the picture, laid out as a
+remote's keys rather than as a menu's lines; open on a click, open until a click lands anywhere else or Esc, the button
+toggling it. What the framework offers: `ContextMenu`, which presents a `Menu` (lines, each an icon and words) and has
+exactly this dismissal, and `Select`, whose popup has it too; neither takes nodes of the application's own. So
+Rasterware builds it (`Pad`, `View.transform`): the pad is a floating last child of the root, placed by the view in rem
+from its button's and the bar's `RESIZE` rects (and placed again whenever either moves); a click away is read from
+`gui.clicks()` in a mailbox, as MainFrame reads double clicks (FN-11), with `Select`'s private `within` copied to ask
+whether the click landed under the pad or its button; Esc is the window's Esc chord, which closes the pad first. What
+it costs: about sixty lines that every application with a palette, a swatch picker or a tool flyout will write again,
+with the walk up the read-model's parents among them. What the framework could do: a `Popover` beside `ContextMenu`,
+given an anchor node, a side (above, below) and any node for its body, that places itself against the anchor (kept
+inside the window, flipped when there is no room), claims Esc at `VISIBLE` while open, closes on a left click outside
+the body and the anchor, and says so as a message (`Popover.Closed`) so the view can unmark its button. Ancestry,
+not an id set, as `Select` found.

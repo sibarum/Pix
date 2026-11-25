@@ -52,12 +52,23 @@ final class Landmarks {
     }
 
     /**
-     * The bar's zoom: − and +, and between them how large the picture is going to be, {@code Fit} or a percent of its
-     * own pixels ({@code await bar.zoom 100%}).
+     * The bar's transforms: a button saying how large the picture is going to be, {@code Fit} or a percent of its own
+     * pixels ({@code await bar.zoom 100%}), which opens the pad over it ({@link Pad}).
      */
-    static final String ZOOM_OUT = "bar.zoom-out";
+    static final String TRANSFORM = "bar.transform";
     static final String ZOOM = "bar.zoom";
-    static final String ZOOM_IN = "bar.zoom-in";
+
+    /** The pad, and its keys: the zoom up and down, the turns and mirrors, the two ways back, and Fit in the middle. */
+    static final String PAD = "pad";
+    static final String PAD_ZOOM_IN = "pad.zoom-in";
+    static final String PAD_ZOOM_OUT = "pad.zoom-out";
+    static final String PAD_TURN_CW = "pad.turn-cw";
+    static final String PAD_TURN_CCW = "pad.turn-ccw";
+    static final String PAD_MIRROR_H = "pad.mirror-h";
+    static final String PAD_MIRROR_V = "pad.mirror-v";
+    static final String PAD_UPRIGHT = "pad.upright";
+    static final String PAD_ACTUAL = "pad.actual";
+    static final String PAD_FIT = "pad.fit";
 
     /** Keep shown, in the bar's tools: the controls pinned, and given room of their own. */
     static final String KEEP = "bar.keep";
