@@ -91,7 +91,7 @@ final class Ui {
     private final Node previousSide;
     private final Node nextSide;
     private final Node bar;
-    /** The seek track and its playhead, and how tall the track is. */
+    /** The seek track and how far through it is filled, and how tall the track is. */
     private final Node seek;
     private final Node head;
     static final Length SEEK_H = Length.rem(0.4f);
@@ -298,12 +298,13 @@ final class Ui {
         Node middle = gui.row().width(Length.FILL).height(Length.grow(1f)).scroll(false, false)
                 .children(stage, tracePanel.panel(), layersPanel.panel(), detailsPanel.panel());
 
-        // A picture that plays: a thin track along the bar's top edge, clicked to seek, and the playhead on it, moved by
-        // the view's asked half as the picture plays (View.draw). Floated in the bar, so it goes where the bar goes,
-        // over the stage or below it, and fades with it. Shown only while one plays.
-        head = gui.box().width(SEEK_H).height(Length.percent(100f)).corner(Length.rem(0.15f))
-                .background(Role.ACCENT).floatAt(Length.ZERO, Length.ZERO).hitInert(true);
-        seek = gui.row().width(Length.percent(100f)).height(SEEK_H).background(Role.DIM)
+        // A picture that plays: a thin track along the bar's top edge, clicked to seek, filled in the accent from its
+        // start to where the picture is, the fill moved by the view's asked half as it plays (View.draw). A fill over a
+        // well rather than a mark on a line, so where it is reads at a glance at any length. Floated in the bar, so it
+        // goes where the bar goes, over the stage or below it, and fades with it. Shown only while one plays.
+        head = gui.box().width(Length.percent(100f)).height(Length.percent(100f)).background(Role.ACCENT)
+                .floatAt(Length.ZERO, Length.ZERO).hitInert(true);
+        seek = gui.row().width(Length.percent(100f)).height(SEEK_H).background(Role.WELL).clip(true)
                 .floatAt(Length.ZERO, Length.ZERO).scroll(false, false).visible(false).children(head);
         bar.append(seek);
         gui.landmark(Landmarks.SEEK, seek);
@@ -382,7 +383,10 @@ final class Ui {
         return seek;
     }
 
-    /** The playhead on the seek track, which the view's asked half moves. */
+    /**
+     * The seek track's fill, as wide as the track and clipped by it: the view's asked half moves it left of the track by
+     * as much as is still to play, so what shows is the track filled from its start to where the picture is.
+     */
     Node head() {
         return head;
     }

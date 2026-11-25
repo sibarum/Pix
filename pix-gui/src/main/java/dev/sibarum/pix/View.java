@@ -79,6 +79,7 @@ import dev.vexelray.gui.widget.Segment;
 import dev.vexelray.gui.widget.Slider;
 import sibarum.atchung.Sender;
 import sibarum.atchung.Topic;
+import sibarum.probe.Log;
 import sibarum.tactroller.api.Key;
 import sibarum.tactroller.api.Modifier;
 
@@ -158,10 +159,13 @@ final class View {
     }
 
     /**
-     * A picture that plays, as the asked half draws it: its feed, whose frame due it shows; one pass in ms; and the
-     * playhead, moved {@code range} px across the seek track over a pass. Its player keeps the feed's time, so this holds
-     * no clock. {@code poster} is the still of its first frame and {@code frames} the node its feed is drawn on, over it:
-     * the poster is shown until the player has handed a frame over, then the frames alone.
+     * A picture that plays, as the asked half draws it: its feed, whose frame due it shows; one pass in ms; and the seek
+     * track's fill ({@code head}), {@code range} px wide, the track's width, moved on from all to the left over a pass.
+     * Its player keeps the feed's time, so this holds no clock. {@code poster} is the still of its first frame and
+     * {@code frames} the node its feed is drawn on, over it: the poster is shown until the player has handed a frame
+     * over, then the frames alone, for good once the view has seen one landed ({@code landed}). So a seek, after which
+     * the feed has no frame due until the new place's first lands, leaves the last frame up rather than the first frame
+     * (black, in a film that fades in) cut in for a moment.
      *
      * <p>A sound file has no feed ({@code feed}, {@code poster} and {@code frames} null), and its track's time is not
      * the asked half's to read, so the view reads it a few times a second ({@link PlayTick}) and hands it over as where
@@ -169,12 +173,12 @@ final class View {
      * asked half moves the playhead on from there, and the next reading corrects it. {@code passMillis} is then its
      * length.
      */
-    record Playing(Feed feed, long passMillis, Node head, float range, Node poster, Node frames, long atMillis,
-                   long atNanos, boolean running) {
+    record Playing(Feed feed, long passMillis, Node head, float range, Node poster, Node frames, boolean landed,
+                   long atMillis, long atNanos, boolean running) {
 
         /** A picture that plays, kept in time by its feed. */
-        Playing(Feed feed, long passMillis, Node head, float range, Node poster, Node frames) {
-            this(feed, passMillis, head, range, poster, frames, 0L, 0L, false);
+        Playing(Feed feed, long passMillis, Node head, float range, Node poster, Node frames, boolean landed) {
+            this(feed, passMillis, head, range, poster, frames, landed, 0L, 0L, false);
         }
     }
 
@@ -306,6 +310,17 @@ final class View {
     /** Where the last skip sent the picture playing, in ms into a pass, or -1; and when, by {@code System.nanoTime}. */
     private long aimed = -1;
     private long aimedNanos;
+    /**
+     * What the log is told about a picture playing, to tell a seek that stalls it from one that does not: the arrows heard
+     * since the last {@link PlayTick} (more than a hand presses in a tick is a key repeating that should not), and where
+     * the player was at the last tick and for how many it has not moved while it says it plays.
+     */
+    private int arrowsThisTick;
+    private long tickPosition = -1;
+    private int stillTicks;
+    private static final int ARROWS_A_TICK = 4;
+    private static final int STALLED_TICKS = 8;
+    private static final Log LOG = Log.of("pix.play");
 
     /** Playing the picture shown into its feed, when it is one that plays; null otherwise. */
     private Player player;
@@ -330,10 +345,14 @@ final class View {
     private boolean sounding;
     /** How far ↑ and ↓ turn a video's sound up or down: 0.1's 5%. */
     private static final float VOLUME_STEP = 0.05f;
-    /** The seek track's left edge and width in client px, and the playhead's width: measured. */
+    /** The seek track's left edge and width in client px: measured. */
     private float seekX;
     private float seekW;
-    private float headW;
+    /**
+     * Whether the view has seen a frame of the picture playing landed on its feed, read at a {@link PlayTick}; from then
+     * its poster is never shown again ({@link Playing}), so a seek leaves the last frame up. Forgotten with the player.
+     */
+    private boolean landed;
 
     /** Which of the two layers is in front, and the picture each draws, null for none. */
     private int front;
@@ -511,12 +530,6 @@ final class View {
             if (measured(layout)) {
                 seekX = layout.rect().x();
                 seekW = layout.rect().w();
-                retimeSeek();
-            }
-        });
-        gui.hear(ui.head(), NodeEvent.RESIZE, layout -> {
-            if (measured(layout)) {
-                headW = layout.rect().w();
                 retimeSeek();
             }
         });
@@ -1596,11 +1609,12 @@ final class View {
         }
         // Until the player has handed a frame over, the feed has nothing to draw and the poster stands in; once it has,
         // the poster goes, so a later frame's transparent pixels show what is behind the picture and not the first frame.
-        // The same frame either way, so the change is not seen.
-        boolean landed = feed.newest() >= 0;
+        // The same frame either way, so the change is not seen. Gone for good once seen gone: a seek leaves no slot newer
+        // than the new place, and the frame on screen stays drawn until the new place's first is due.
+        boolean landed = p.landed() || feed.newest() >= 0;
         out.opacity(p.poster(), landed ? 0f : 1f);
         out.opacity(p.frames(), landed ? 1f : 0f);
-        out.offset(p.head(), Player.positionOf(feed, frame, p.passMillis()) * p.range(), 0f);
+        out.offset(p.head(), (Player.positionOf(feed, frame, p.passMillis()) - 1f) * p.range(), 0f);
         return feed.next(frame);
     }
 
@@ -1612,7 +1626,7 @@ final class View {
         long length = Math.max(1L, p.passMillis());
         long ran = p.running() ? Math.max(0L, frame.monoNanos() - p.atNanos()) / 1_000_000L : 0L;
         long at = Math.clamp(p.atMillis() + ran, 0L, length);
-        out.offset(p.head(), (float) at / length * p.range(), 0f);
+        out.offset(p.head(), ((float) at / length - 1f) * p.range(), 0f);
         if (!p.running() || at >= length || !(p.range() > 0f)) {
             return Frame.NEVER;
         }
@@ -1746,6 +1760,7 @@ final class View {
             heardLength = -1;
         }
         aimed = -1;
+        landed = false;
         if (player != null) {
             // The layer it played in may still be drawn, flung out: its frames stay, and the poster under them goes, as
             // the asked half had it.
@@ -1827,8 +1842,19 @@ final class View {
      */
     @Subscribe
     public void playTick(PlayTick t) {
+        if (arrowsThisTick > ARROWS_A_TICK) {
+            LOG.warn("{} arrows heard in {} ms: a key is repeating faster than a hand presses", arrowsThisTick,
+                    PLAY_TICK.toMillis());
+        }
+        arrowsThisTick = 0;
         if (player != null && player.failure() != null) {
+            LOG.warn("{} stopped playing: {}", shown == null ? "a picture" : shown.identity(), player.failure());
             failedPlaying(player.failure());
+        }
+        watchStall();
+        if (player != null && !landed && player.feed().newest() >= 0) {
+            landed = true;
+            retimeSeek();
         }
         if (track == null) {
             return;
@@ -1837,6 +1863,28 @@ final class View {
             ui.note(shown.identity() + Ui.DOT + track.failure());
         }
         rehear();
+    }
+
+    /**
+     * Said once to the log when the picture playing has not moved for {@link #STALLED_TICKS} ticks while its player says
+     * it plays: where it is, where it was last sent, and whether its feed has a frame and a running time. Said again only
+     * after it has moved.
+     */
+    private void watchStall() {
+        if (player == null || !player.playing() || player.ended()) {
+            tickPosition = -1;
+            stillTicks = 0;
+            return;
+        }
+        long at = player.position();
+        stillTicks = at == tickPosition ? stillTicks + 1 : 0;
+        tickPosition = at;
+        if (stillTicks == STALLED_TICKS) {
+            Feed f = player.feed();
+            LOG.warn("{} has not moved from {} ms for {} ms while playing: last sent to {}, frame {}, held {}, feed "
+                    + "newest {}, running {}", shown == null ? "a picture" : shown.identity(), at,
+                    STALLED_TICKS * PLAY_TICK.toMillis(), aimed, player.frame(), player.held(), f.newest(), f.running());
+        }
     }
 
     /**
@@ -1886,14 +1934,14 @@ final class View {
     /** What the asked half draws of the picture or sound playing, or null: its feed or its time, its length and the playhead's room. */
     private Playing playing() {
         if (track != null && heardLength > 0) {
-            return new Playing(null, heardLength, ui.head(), Math.max(0f, seekW - headW), null, null, heardAt,
-                    heardNanos, heardRunning);
+            return new Playing(null, heardLength, ui.head(), seekW, null, null, false, heardAt, heardNanos,
+                    heardRunning);
         }
         if (player == null) {
             return null;
         }
-        return new Playing(player.feed(), Math.max(1, player.motion().durationMillis()), ui.head(),
-                Math.max(0f, seekW - headW), ui.poster(front), ui.frames(front));
+        return new Playing(player.feed(), Math.max(1, player.motion().durationMillis()), ui.head(), seekW,
+                ui.poster(front), ui.frames(front), landed);
     }
 
     /** The seek track or its playhead has a new size: the playhead's room with it. */
@@ -1970,6 +2018,7 @@ final class View {
      */
     @Subscribe
     public void arrowKey(ArrowKey k) {
+        arrowsThisTick++;
         if (player != null && player.motion().source() != Motion.ANIMATION) {
             skip(k.direction() * SKIP_MS);
         } else if (track != null) {
@@ -1986,11 +2035,31 @@ final class View {
      */
     private void skip(long ms) {
         long now = System.nanoTime();
-        long from = aimed >= 0 && now - aimedNanos < AIM_NANOS ? aimed : player.position();
+        long from = aimed >= 0 && now - aimedNanos < AIM_NANOS ? aimed : played(now);
         aimed = Math.clamp(from + ms, 0L, player.duration());
         aimedNanos = now;
+        LOG.debug("skip {} ms from {} to {} (shown {}, playing {})", ms, from, aimed, player.position(),
+                player.playing());
         player.seek(aimed);
     }
+
+    /**
+     * How far into a pass the picture playing is at {@code nanos}, in ms, from its feed's time alone, as its seek track
+     * reads it ({@link Player#positionOf}): exact, since a pass starts on a whole number of passes. Not
+     * {@link Player#position}, which subtracts the pass its worker last reported from the feed's time, and so reads the
+     * whole length for the moment between a seek's new pass reaching the feed and the report of it: a skip from there
+     * went to the end and stopped the picture on its last frame (FN-48).
+     */
+    private long played(long nanos) {
+        long at = player.feed().now(nanos);
+        long pass = player.duration() * MILLI;
+        if (at >= Long.MAX_VALUE / 2 || pass <= 0L) {
+            return 0L;
+        }
+        return Math.floorMod(at, pass) / MILLI;
+    }
+
+    private static final long MILLI = 1_000_000L;
 
     /**
      * The sound file playing sent {@code ms} on from where it is, or back, not before its start. A track's position is

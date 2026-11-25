@@ -742,3 +742,30 @@ from the worker on screen while playing and after a paused step a second on. One
 answers before a frame the worker has yet to send, so a step's picture is shot after waiting for it, not after
 `settle`. *Not yet:* a crash seen from Rasterware's side (the codec's witnesses kill workers; none was killed here),
 Linux, which has no worker, and a `Track` and a hung decoder, still the application's (TODO).
+
+## FN-48 · `Player.position()` reads a video's whole length for a moment after each seek 🔬
+
+Found 2026-11-25, chasing "a few → presses on Big Buck Bunny and the picture goes black and silent". Since the decoder
+worker (FN-47), `Playback.positionLocked` is `feed.now() - readout.seenPass()`, clamped to the length. A seek moves the
+feed's time into a new pass at once (`Playing.goTo`: a whole pass, 596 s here, on from the last stamp), while
+`seenPass` comes in the worker's next snapshot. Between the two, `position()` answers the whole length: one run's log
+had `position()` at 596458 ms with the picture 22 s in. `View.skip` went on from `position()` when the last press was
+over 500 ms old (FN-39), so a press landing in that window was a seek to the end, and the film stopped on its last
+frame, which is black. Presses 3 ms apart read 596458 every time; at gaps of 5 ms and up it read right, so it was not made to happen at a
+person's pace; it is what the symptom would look like if it did. What was done: the view takes where the picture is from
+the feed's time modulo a pass, as `Player.positionOf` does for the seek track, which is right the moment the feed's time
+is. What the framework could do: `Playback.position()` from `floorMod(feed.now(), pass)`, as `positionOf` already is,
+needing no snapshot; or the snapshot's pass sent with the `time` call that moves the feed into it.
+
+## FN-49 · The pointer cannot be hidden, and a view is not told it moved over nothing in particular 🔬
+
+Wanted (2026-11-25): while the controls are faded, the window focused and Keep shown off, the pointer hidden with
+them, in a window and in full screen; any move shows it, and any loss of focus, the OS's or Rasterware's own. What the
+framework offers: `CursorShape` has a shape for every pointer it draws and none for no pointer, and below it
+vexelray-os's `Cursor` and `Win32Window`'s `WM_SETCURSOR` map only to system cursors (`X11Window` likewise), so nothing
+an application can ask for hides it. Showing it again on focus loss needs the window's focus as a message, which is
+FN-41. Nothing was done: there is no way round it short of a native call of Rasterware's own, which would reach around the
+stack. What it costs: the pointer sits over a film or a picture shown full screen. What the framework could do: a
+`CursorShape.NONE` (a null cursor on Win32 and an empty pixmap cursor on X11), which the window shows only while it
+is over the client area, so the title bar and the OS's own frame keep theirs; with the window's focus published
+(FN-41), a view hides it from its asked half or a message, and every video player and slideshow on the stack has it.
