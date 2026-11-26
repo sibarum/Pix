@@ -770,6 +770,12 @@ stack. What it costs: the pointer sits over a film or a picture shown full scree
 is over the client area, so the title bar and the OS's own frame keep theirs; with the window's focus published
 (FN-41), a view hides it from its asked half or a message, and every video player and slideshow on the stack has it.
 
+Planned (2026-11-25): `vexelray-gui/docs/plans/hidden-pointer.md`. Not as a `CursorShape.NONE`: a shape can be
+declared and forgotten, so the plan has every hide name how it ends. Pix's case is
+`gui.hidePointer(stage, PointerHiding.UNTIL_NUDGED)`, begun again each time the controls fade, which ends on any
+pointer input and on focus loss, and is heard as `PointerShown`. The title's second half, a view told the pointer
+moved over nothing in particular, is not in that plan.
+
 ## FN-50 · No popover: a panel of the application's own, opened from a button and closed by a click away 🔬
 
 Wanted (2026-11-25): the bar's zoom as a button that opens a pad of transforms upward over the picture, laid out as a
