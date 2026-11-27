@@ -547,12 +547,40 @@
                                     </fileMappers>
                                 </configuration>
                             </execution>
+                            <!-- The Linux decoder worker beside the executable, as the exe is on Windows: vexelray-codec-worker's
+                                 bin (its native-linux profile), named vexelray-decoder, which is where a native image
+                                 looks for it. Without it a native build decodes nothing ("the decoder worker is missing"). -->
+                            <execution>
+                                <id>decoder-worker-beside</id>
+                                <configuration>
+                                    <artifactItems combine.self="override">
+                                        <artifactItem>
+                                            <groupId>dev.vexelray.codec</groupId>
+                                            <artifactId>vexelray-codec-worker</artifactId>
+                                            <version>${vexelray-codec.version}</version>
+                                            <type>bin</type>
+                                            <classifier>linux-x86_64</classifier>
+                                            <destFileName>vexelray-decoder</destFileName>
+                                        </artifactItem>
+                                    </artifactItems>
+                                </configuration>
+                            </execution>
                         </executions>
                     </plugin>
                     <plugin>
                         <groupId>org.codehaus.mojo</groupId>
                         <artifactId>exec-maven-plugin</artifactId>
                         <executions>
+                            <!-- A copy from Maven loses the executable bit. -->
+                            <execution>
+                                <id>decoder-worker-executable</id>
+                                <phase>prepare-package</phase>
+                                <goals><goal>exec</goal></goals>
+                                <configuration>
+                                    <executable>chmod</executable>
+                                    <commandlineArgs>+x ${project.build.directory}/vexelray-decoder</commandlineArgs>
+                                </configuration>
+                            </execution>
                             <execution>
                                 <id>ffmpeg-tar</id>
                                 <phase>package</phase>

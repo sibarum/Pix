@@ -235,6 +235,11 @@ On Linux there is one, with plain `mvn`:
 mvn -Pnative-linux package -DskipTests                  # pix-gui/target-linux/pix
 ```
 
+Each build copies the decoder worker beside the executable from the local Maven repository (`vexelray-decoder.exe`
+on Windows, `vexelray-decoder` on Linux), so the codec's worker must be installed there first: `vexelray-codec-worker
+-Pnative install` on Windows, `-Pnative-linux install` on Linux (vexelray-dist's `build.cmd` and `build.sh` do it).
+Without it the build stops at resolving `vexelray-codec-worker`.
+
 `native-build.cmd` is `mvn` inside a Visual Studio developer environment: native-image needs the MSVC `link.exe` and
 the icon step needs `rc.exe`, and neither is on `PATH` in a plain shell. Under Git Bash it is worse, since coreutils'
 own `link.exe` comes first. The script finds `vcvars64.bat` with `vswhere`, loads it, and runs `mvn` with its arguments
@@ -246,8 +251,9 @@ registers the icon. If a native run fails on something the JVM run did not (a `M
 on a JVM under `-agentlib:native-image-agent=config-output-dir=...`, do the thing that failed, and add only the entries
 that name this program.
 
-Both builds carry the automation sockets, off until asked for, so ottermate can drive either. Packaging (the installer,
-file associations, FFmpeg staged beside the executable for video) is still to come back from 0.1 ([TODO](docs/TODO.md)).
+Both builds carry the automation sockets, off until asked for, so ottermate can drive either. `installer.json` says
+what an install ships on each platform: the executable and its file associations, the decoder worker, and FFmpeg's
+playback and recording libraries, packed beside the executable by the native builds.
 
 ### The marks
 

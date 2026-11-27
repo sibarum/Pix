@@ -70,8 +70,6 @@ The v0.2 port starts from the template, and Pix 0.1's features come back one sli
 - [ ] **A crash still reaches Rasterware from**: a sound file's `Track` (`Sounds.cue`), which still decodes in its
       process, and a decoder that hangs rather than crashes, which nothing times out (vexelray-codec's
       `docs/decoder-worker.md`).
-- [ ] **The Linux build decodes nothing**: it looks for `vexelray-decoder` beside `pix`, and no Linux worker is built
-      or shipped yet (its descriptor passing is not written). The Linux profile and `installer.json` add it when it is.
 
 - [ ] **Sound files, the rest.** They are listed and play, with Space, the arrows, the volume and the seek track.
       Waiting on the stack: the seek track on Linux, whose ffmpeg-wrapper natives predate the length (vexelray-codec's

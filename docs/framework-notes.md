@@ -740,8 +740,11 @@ part: `pix-gui`'s native builds copy `vexelray-decoder.exe` beside the executabl
 MP4, a VP9 WebM and a GIF each shown with a playback worker of its own and one worker for every one-off decode, frames
 from the worker on screen while playing and after a paused step a second on. One thing a script must know: `settle`
 answers before a frame the worker has yet to send, so a step's picture is shot after waiting for it, not after
-`settle`. *Not yet:* a crash seen from Rasterware's side (the codec's witnesses kill workers; none was killed here),
-Linux, which has no worker, and a `Track` and a hung decoder, still the application's (TODO).
+`settle`. **Linux, 2026-11-26**: `native-linux` copies the codec's `vexelray-decoder` (type `bin`, classifier
+`linux-x86_64`, built by `vexelray-codec-worker -Pnative-linux install`) beside `pix` and sets its executable bit, which
+a copy from Maven loses; `installer.json`'s linux section ships it. Built; not yet seen playing in Rasterware's native
+Linux build. *Not yet:* a crash seen from Rasterware's side (the codec's witnesses kill workers; none was killed here),
+and a `Track` and a hung decoder, still the application's (TODO).
 
 ## FN-48 · `Player.position()` reads a video's whole length for a moment after each seek 🔬
 
