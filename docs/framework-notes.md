@@ -819,3 +819,47 @@ arrives, or until a poll finds the button up. Tested in tactroller's `PointerTar
 windows. Seen by the person: not yet. To check, rebuild and reinstall the native Rasterware, then run the repro
 again. Linux (`LinuxInputBackend`) polls the global button mask (`XQueryPointer`) into the same ledger. X11's
 implicit grab makes this less likely to bite there, but nothing stops it, and it has not been tried.
+
+## FN-52 · A feed can be played into twice, and nothing times out a decoder worker that hangs 🔬
+
+Found 2026-11-29, from a report on Linux: "moving back and forth between adjacent videos, the video freezes, and
+sometimes it doesn't come back", and "make sure the decoder process fails fast and recovers smoothly". Two findings,
+read from vexelray-codec's `Player`, `Playback`, `Playing`, `RemoteProducer` and vexelray-codec-process's `Channel`, and
+driven in Rasterware with ottermate on Windows.
+
+**A second player on a used feed.** The view holds each picture near the one shown, its feed with it, so a video
+stepped away from and back to was played by a new `Player` into the feed the last one had played into. `Playing.open`
+takes a feed with a frame in it (`feed.newest() >= 0`, and `RemoteProducer` mirrors it as slot 0 at stamp 0) to be a
+job's first frame at stamp 0, sets the feed's time to 0 and stamps from there. But that feed still held the last player's
+frames, stamped up to where it stopped, and its stale floor from the last seek. Frames stamped ahead of the new time are
+never due and their slots never come free, so the new player had at best one slot and its frames were not shown until
+the time reached where the last one had stopped; below an old seek's floor they are stale and never shown at all. And
+`Playback.close` only tells the worker to close: until it reads that, its hand-overs still reach the feed, since the
+handlers do not check `closed`, so for a moment two workers produce into one feed, which its contract forbids. Seen
+on Windows: three steps away and back on a 3-second H.264, "has not moved from 0 ms for 2000 ms while playing ... feed
+newest -1, running false", and after a 2 s play, a return that stood still for about as long. *What was done:* the view
+marks a feed spent when its player closes and plays a picture shown again into a new empty feed
+(`View.renewed`, `Player.feed(feeds, w, h)`; the view now takes the window's `Feeds`), closing the old one once no layer
+draws it. Then the closing worker's last messages reach a closed feed, and its playback ends it ("said what the feed
+refuses ... closed before it was staged"), which is harmless but logged as a warning. *What the framework could do:*
+refuse a feed another player has played into (`Player.play` throwing, a compile-time shape being out of reach), or
+start a player on one after its newest stamp and above its floor, as a seek does; and have `Playback`'s handlers answer
+a closed playback's `TAKE` with no slot and drop its hand-overs.
+
+**No timeout anywhere.** `Channel.call` waits on its answer with no deadline, and so does `Worker.start`'s handshake.
+A worker that dies is noticed at once (its pipe closes) and the codec starts another, as FN-47 has it. A worker that
+hangs (a deadlock, a decoder spinning, a GPU or sound driver call that never returns, which Linux's audio stack is the
+likeliest place for) is never noticed: a playback stands still with no `failure`, its feed's time even running on with
+nothing landing, so `Player.position()` moves and a "has not moved" check sees nothing; and a one-off decode
+(`Videos.poster`, `Videos.probe`, `Pictures`) holds its job, and every read behind it, for good. *What was done in
+Rasterware:* the view counts the ticks a playing player has handed its feed no new frame with none ahead of its time
+(`View.watchHung`); at 8 s it plays the picture again from the frame on screen in a new player and feed, which closes
+the hung worker (destroyed after `Playback.close`'s 5 s and `Worker.close`'s 2 s); a second hang in the same showing
+stops it with "the decoder stopped answering". Seen on Windows with Big Buck Bunny, its worker frozen by attaching a
+debugger that never resumes it: noticed 8.2 s after the freeze and playing again from 3167 ms, the frame on screen,
+where the feed's time had run on to 11315 ms. Nothing was done for one-off decodes: a job has no way to stop waiting
+short of a thread of Rasterware's own around the call. *What the framework could do:* a deadline on every call
+(the handshake's short; a one-off's long enough for a large poster), past which the worker is taken as dead,
+destroyed, and the call answered as its death is (`WorkerGone`, then `OneOffs`' retry alone); and a playback whose
+worker has said nothing for some seconds while it plays treated as dead too, so the restart and crash-loop rule
+`Playback.died` already has covers a hang, and every application has it rather than each writing a watchdog.

@@ -58,6 +58,7 @@ import dev.vexelray.framework.core.WindowCommand;
 import dev.vexelray.framework.core.WindowFullScreen;
 import dev.vexelray.gui.core.Drawn;
 import dev.vexelray.gui.core.Feed;
+import dev.vexelray.gui.core.Feeds;
 import dev.vexelray.gui.core.Frame;
 import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.ImageSdg;
@@ -91,6 +92,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -323,6 +325,15 @@ final class View {
     private int stillTicks;
     private static final int ARROWS_A_TICK = 4;
     private static final int STALLED_TICKS = 8;
+    /**
+     * How many ticks a player that says it plays may hand over no frame, with none ahead, before it is taken for hung
+     * ({@link #watchHung}): 8 s. The newest stamp at the last tick and the ticks it has stood; and whether the picture
+     * shown has been played again once already for it, which a second hang in the same showing fails.
+     */
+    private static final int HUNG_TICKS = 32;
+    private int hungTicks;
+    private long hungStamp = Long.MIN_VALUE;
+    private boolean replayed;
     private static final Log LOG = Log.of("pix.play");
 
     /** Playing the picture shown into its feed, when it is one that plays; null otherwise. */
@@ -363,6 +374,19 @@ final class View {
 
     /** Pictures let go while a layer still drew them, closed once none does ({@link #letGo}). */
     private final List<Pictured> closing = new ArrayList<>();
+
+    /**
+     * The feeds a player has played into and let go, by identity: never played into again. A feed keeps the stamps, the
+     * stale floor and the time its last player left in it, and the worker it was played from may write on for a moment
+     * after its close; a new player begins as if the feed showed only its first frame, at stamp 0. So its frames were
+     * not due until the feed's time reached where the last one stopped, or never, below an old seek's floor: the picture
+     * froze. A picture shown again is given a new empty feed instead ({@link #renewed}).
+     */
+    private final Set<Feed> spent = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+    /** Spent feeds no picture holds any more, closed once no layer draws them ({@link #closeLetGo}). */
+    private final List<Feed> retired = new ArrayList<>();
+    /** Where a picture that plays is given a new feed: the window's device; none in a tree no window shows. */
+    private final Feeds feeds;
 
     /** The stage's size in layout px, as last laid out. */
     private float stageW;
@@ -405,7 +429,8 @@ final class View {
          Sender<SaveRoles> saveRolesOut, Sender<DetailsKey> detailsKey, Sender<PlayKey> playKey,
          Sender<LensKey> lensKey, Sender<FrameKey> frameKey, Sender<ArrowKey> arrowKey, Sender<VolumeKey> volumeKey,
          Sender<MuteKey> muteKey, Sender<TurnKey> turnKey, Sender<ShuffleKey> shuffleKey, Sender<Shuffle> shuffle,
-         Timer timer) {
+         Timer timer, Feeds feeds) {
+        this.feeds = feeds;
         this.shuffle = shuffle;
         this.timer = timer;
         this.saveRolesOut = saveRolesOut;
@@ -668,24 +693,25 @@ final class View {
      */
     @Subscribe
     public void show(Show m) {
-        Pictured p = held.get(m.path());
-        if (p == null) {
+        Pictured asked = held.get(m.path());
+        if (asked == null) {
             return;
         }
+        Pictured p = renewed(asked);
         long now = System.nanoTime();
         Feed feed = p.feed().orElse(null);
         Pictured before = onLayer[front];
         Toss toss = Toss.NONE;
         Toss was = state.toss();
         Lens.Pose from = drawnAt(now);
-        if (m.side() != 0 && feed != null && before != null && before != p) {
+        if (m.side() != 0 && feed != null && before != null && before != asked) {
             toss = Toss.thrown(m.side(), now, stageW, from, was.inOpacity(now));
-            if (p == onLayer[1 - front] && was.moving(now)) {
+            if (asked == onLayer[1 - front] && was.moving(now)) {
                 // The picture going out, wanted back: from where it has got to, as far as it is still shown.
                 toss = new Toss(m.side(), now, stageW, was.out(now), was.outOpacity(now), from, was.inOpacity(now));
             }
             front = 1 - front;
-        } else if (before != p) {
+        } else if (before != asked) {
             toss = Toss.crossfade(now, from, was.inOpacity(now));
             front = 1 - front;
         } else {
@@ -703,6 +729,7 @@ final class View {
         shown = p;
         // Settings' Video decoding, as the viewer said it with this picture: the codec reads it when the player opens.
         Player.gpuDecoding(m.decoding().gpuAllowed());
+        replayed = false;
         play(p);
         state = new Drawing(ui.layer(front), ui.layer(1 - front), Lens.fitted(acrossPx(fit), downPx(fit), stageW, stageH),
                 toss, state.faded(), state.fade(), state.cells(), state.glide(), List.of(shades), state.compare(), state.peel(),
@@ -1910,6 +1937,11 @@ final class View {
         }
         aimed = -1;
         landed = false;
+        // A new player's stillness is its own: counted from its first tick, not from the last one's.
+        tickPosition = -1;
+        stillTicks = 0;
+        hungTicks = 0;
+        hungStamp = Long.MIN_VALUE;
         if (player != null) {
             // The layer it played in may still be drawn, flung out: its frames stay, and the poster under them goes, as
             // the asked half had it.
@@ -1918,8 +1950,7 @@ final class View {
                     ui.poster(i).visible(false);
                 }
             }
-            player.close();
-            player = null;
+            closePlayer();
         }
         if (feed != null && p.plays().isPresent() && feed.slots() >= Player.SLOTS) {
             Plays m = p.plays().get();
@@ -2001,6 +2032,7 @@ final class View {
             failedPlaying(player.failure());
         }
         watchStall();
+        watchHung();
         if (player != null && !landed && player.feed().newest() >= 0) {
             landed = true;
             retimeSeek();
@@ -2037,13 +2069,83 @@ final class View {
     }
 
     /**
+     * A player that has stopped answering, told apart from one that is only slow: while it says it plays, its feed has
+     * been handed no new frame and holds none ahead of its time for {@link #HUNG_TICKS} ticks. A slow decoder still hands
+     * frames over, late; a frame held long (a still stretch of a screen recording) has the next one waiting ahead of it.
+     * Its decoder worker has not died, so the codec starts no other (it does only on a death, FN-47), and its time may
+     * even run on with no frame landing. The first time, the player is started again from where it was, in a new feed;
+     * the second time in one showing, it is taken as failed and says so, as a decoder that crashes twice does (FN-52).
+     */
+    private void watchHung() {
+        if (player == null || !player.playing() || player.ended() || player.failure() != null) {
+            hungTicks = 0;
+            hungStamp = Long.MIN_VALUE;
+            return;
+        }
+        Feed f = player.feed();
+        int newest = f.newest();
+        long stamp = newest < 0 ? Long.MIN_VALUE : f.stamp(newest);
+        boolean ahead = f.nextAfter(f.now(System.nanoTime())) != Frame.NEVER;
+        hungTicks = stamp == hungStamp && !ahead ? hungTicks + 1 : 0;
+        hungStamp = stamp;
+        if (hungTicks < HUNG_TICKS) {
+            return;
+        }
+        hungTicks = 0;
+        // From the frame on screen, not the feed's time, which may have run on past it with nothing landing.
+        long shownAt = player.shown();
+        long at = shownAt >= 0 ? shownAt : played(System.nanoTime());
+        if (replayed) {
+            LOG.warn("{} handed over no frame for {} ms again, at {} ms: stopped", shown.identity(),
+                    HUNG_TICKS * PLAY_TICK.toMillis(), at);
+            failedPlaying("the decoder stopped answering");
+            return;
+        }
+        LOG.warn("{} handed over no frame for {} ms while playing, at {} ms ({}): played again from there",
+                shown.identity(), HUNG_TICKS * PLAY_TICK.toMillis(), at, player);
+        replayed = true;
+        replay(at);
+    }
+
+    /**
+     * The picture shown played again from {@code at} ms by a new player into a new feed, turned as it is: its player
+     * closed, which ends its worker if it does not shut by itself. The poster stands in until the new first frame lands.
+     */
+    private void replay(long at) {
+        Pictured p = shown;
+        if (p == null || onLayer[front] != p) {
+            return;
+        }
+        closePlayer();
+        Pictured q = renewed(p);
+        shown = q;
+        onLayer[front] = q;
+        Fit fit = fittedTurned(q);
+        ui.layer(front, q.feed().orElse(null), null, q.poster().orElse(null), fit.widthPercent(), fit.heightPercent(),
+                turn);
+        play(q);
+        if (player != null && at > 0) {
+            player.seek(at);
+        }
+        closeLetGo();
+        state = new Drawing(state.picture(), state.leaving(), state.lens(), state.toss(), state.faded(), state.fade(),
+                state.cells(), state.glide(), state.shades(), state.compare(), state.peel(), playing());
+    }
+
+    /** The player closed, and its feed never played into again ({@link #spent}). */
+    private void closePlayer() {
+        player.close();
+        spent.add(player.feed());
+        player = null;
+    }
+
+    /**
      * The picture playing stopped, for {@code why}: the player closed, its seek track and sound controls gone, the picture
      * faded out and {@code why} faded in where it was.
      */
     private void failedPlaying(String why) {
         long now = System.nanoTime();
-        player.close();
-        player = null;
+        closePlayer();
         if (track == null && ticking != null) {
             // Nothing left to read: a sound file's tick runs on for its own sake.
             ticking.cancel();
@@ -2231,6 +2333,7 @@ final class View {
      * feed closed under a node that draws it is a texture given back mid-frame.
      */
     private void letGo(Pictured p) {
+        p.feed().ifPresent(spent::remove);
         if (p == onLayer[0] || p == onLayer[1]) {
             closing.add(p);
         } else {
@@ -2247,6 +2350,36 @@ final class View {
             }
             return !drawn;
         });
+        retired.removeIf(f -> {
+            boolean drawn = drawsFeed(0, f) || drawsFeed(1, f);
+            if (!drawn) {
+                f.close();
+            }
+            return !drawn;
+        });
+    }
+
+    private boolean drawsFeed(int layer, Feed f) {
+        return onLayer[layer] != null && onLayer[layer].feed().orElse(null) == f;
+    }
+
+    /**
+     * {@code p}, or, when a player has played into its feed and let it go, {@code p} with a new empty feed of the same
+     * size, held in its place: a feed is played into by one player only ({@link #spent}). The old feed is closed once no
+     * layer draws it; the poster stays, shown until the new player's first frame lands.
+     */
+    private Pictured renewed(Pictured p) {
+        Feed f = p.feed().orElse(null);
+        if (f == null || !spent.remove(f)) {
+            return p;
+        }
+        Pictured q = new Pictured(p.path(), Optional.of(Player.feed(feeds, f.width(), f.height())), p.width(),
+                p.height(), p.identity(), p.bytes(), p.thumb(), p.drawing(), p.modified(), p.palette(), p.plays(),
+                p.poster(), p.sound());
+        held.put(p.path(), q);
+        retired.add(f);
+        LOG.debug("{}: shown again, so played into a new feed", p.path().getFileName());
+        return q;
     }
 
     private static void close(Pictured p) {

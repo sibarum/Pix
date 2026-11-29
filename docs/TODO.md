@@ -69,7 +69,13 @@ The v0.2 port starts from the template, and Pix 0.1's features come back one sli
       reproduced and is not known to be fixed. Slice 1 of the queue has still not been seen making two in a row.
 - [ ] **A crash still reaches Rasterware from**: a sound file's `Track` (`Sounds.cue`), which still decodes in its
       process, and a decoder that hangs rather than crashes, which nothing times out (vexelray-codec's
-      `docs/decoder-worker.md`).
+      `docs/decoder-worker.md`, FN-52). A playback that hangs is caught by the view (`View.watchHung`) and played
+      again once; a one-off decode that hangs (a poster, a probe) still holds its job, and every read behind it, for good.
+- [ ] **Turning a video or animation squashed it, on Linux, "sometimes, maybe format-specific"** (reported
+      2026-11-29). Not reproduced on Windows: Big Buck Bunny (16:9) and a 4:3 H.264 turned to 490×868 and 651×868 on
+      an 868 px stage, both right. Wanted from the person: a file it happens with, a screenshot, and `pix.log`. To read
+      first: a video with a rotation tag (a phone's), whose poster and frames may come turned differently, and Linux's
+      copied hand-over (`HAND_OVER_COPY`), which Windows does not take.
 
 - [ ] **Sound files, the rest.** They are listed and play, with Space, the arrows, the volume and the seek track.
       Waiting on the stack: the seek track on Linux, whose ffmpeg-wrapper natives predate the length (vexelray-codec's
