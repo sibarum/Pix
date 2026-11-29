@@ -43,4 +43,21 @@ class FitTest {
     void noStageYetFillsWhateverItIsGiven() {
         assertEquals(new Fit(100f, 100f), Fit.of(100, 50, 0, 0));
     }
+
+    @Test
+    void aBoxPastTheStageIsShrunkToFitTheSameBothWays() {
+        // 64 x 48 on its side on a 700 x 900 stage: 900 across turned, 675 down, so its own box is 128.6% of the width.
+        Fit f = Fit.of(64, 48, 700, 900, true, true);
+        float over = Fit.over(f.widthPercent(), f.heightPercent());
+        assertEquals(900f / 700f, over, 1e-4);
+        assertEquals(100f, f.widthPercent() / over, 1e-3, "laid out at the stage's width");
+        assertEquals(f.widthPercent() / f.heightPercent(), (f.widthPercent() / over) / (f.heightPercent() / over), 1e-4,
+                "and at its own aspect");
+    }
+
+    @Test
+    void aBoxWithinTheStageIsNotScaled() {
+        assertEquals(1f, Fit.over(100f, 56f), 0f);
+        assertEquals(1f, Fit.over(30f, 90f), 0f);
+    }
 }

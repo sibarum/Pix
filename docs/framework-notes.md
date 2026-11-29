@@ -863,3 +863,19 @@ short of a thread of Rasterware's own around the call. *What the framework could
 destroyed, and the call answered as its death is (`WorkerGone`, then `OneOffs`' retry alone); and a playback whose
 worker has said nothing for some seconds while it plays treated as dead too, so the restart and crash-loop rule
 `Playback.died` already has covers a hang, and every application has it rather than each writing a watchdog.
+
+## FN-53 · A float is cut to its parent's box, so a picture turned on its side was squashed 🔬
+
+Found 2026-11-29, from a report on Linux: some videos, and only at a quarter turn either way, were squashed. A node is
+laid out upright and turned only as it is drawn (`Node.rotate`), so a layer turned a quarter keeps the picture's own
+box, its width running down the screen. Fitted turned, that box can be larger than the stage its own way round though
+it fits turned: a 4:3 video on its side in a 700 × 900 stage has a box 900 wide. `FlexLayout.placeFloat` cuts a
+float's width and height to its parent's (`Math.min(w, n.w)`) and its place to inside it, so the box became 700 × 675
+and the frames, filling it, were drawn 675 × 700 turned instead of 675 × 900. Which videos depends on the window: those
+whose shape turned does not match it. Reproduced on Windows with ottermate in a 700 × 1000 window. *What was done:*
+`Ui.place` lays a box past the stage out shrunk to fit, by the same factor both ways (`Fit.over`), and draws it at its
+size again with `Node.scale`, which an asked half's `Drawn.scale` multiplies; seen at 700 × 934 a quarter turn and 700 ×
+525 a half. What it costs: the layer's laid-out box, and so its hit box and the `picture` landmark's rect, is smaller
+than what is drawn while the picture is larger than the stage turned. *What the framework could do:* let a float be
+larger than its parent where it says so (a float that overflows, clipped by whatever clips it), or lay a turned node
+out by the box it is drawn in, so a quarter turn's box is the turned one.

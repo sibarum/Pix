@@ -630,10 +630,19 @@ final class Ui {
         place(layers[i], widthPercent, heightPercent);
     }
 
-    /** Floated, so the two layers can lie over each other, and centred by where it floats. */
+    /**
+     * Floated, so the two layers can lie over each other, and centred by where it floats. A float is cut to its parent's
+     * box (FN-53), and a picture turned on its side can have a box larger than the stage, its own way round, though it
+     * fits turned: so a box past the stage is laid out shrunk to fit, the same both ways, and drawn at its size again by
+     * the node's scale, which the lens's zoom multiplies.
+     */
     private static void place(Node n, float widthPercent, float heightPercent) {
-        n.width(Length.percent(widthPercent)).height(Length.percent(heightPercent))
-                .floatAt(Length.percent((100f - widthPercent) / 2f), Length.percent((100f - heightPercent) / 2f));
+        float over = Fit.over(widthPercent, heightPercent);
+        float w = widthPercent / over;
+        float h = heightPercent / over;
+        n.width(Length.percent(w)).height(Length.percent(h))
+                .floatAt(Length.percent((100f - w) / 2f), Length.percent((100f - h) / 2f))
+                .scale(over);
     }
 
     /**

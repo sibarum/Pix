@@ -38,6 +38,14 @@ record Fit(float widthPercent, float heightPercent) {
         return new Fit(width * scale / stageW * 100f, height * scale / stageH * 100f);
     }
 
+    /**
+     * How many times larger than the stage a box of {@code widthPercent x heightPercent} is, on its larger side, or 1
+     * for one within it: what a layer's box is shrunk by to be laid out, and scaled by to be drawn (FN-53).
+     */
+    static float over(float widthPercent, float heightPercent) {
+        return Math.max(1f, Math.max(widthPercent, heightPercent) / 100f);
+    }
+
     /** How wide the picture looks on a stage {@code stageW x stageH}, layout px: its box's width, or turned, its height. */
     float acrossPx(float stageW, float stageH, boolean sideways) {
         return sideways ? heightPercent / 100f * stageH : widthPercent / 100f * stageW;
