@@ -879,3 +879,21 @@ size again with `Node.scale`, which an asked half's `Drawn.scale` multiplies; se
 than what is drawn while the picture is larger than the stage turned. *What the framework could do:* let a float be
 larger than its parent where it says so (a float that overflows, clipped by whatever clips it), or lay a turned node
 out by the box it is drawn in, so a quarter turn's box is the turned one.
+
+## FN-54 · On Linux, full screen is reported before the window manager has done it, so the title bar follows the wrong state 🔬
+
+Found 2026-11-29, from a report on Linux: after some toggling, the title bar was hidden while the taskbar showed, then
+shown while the taskbar was hidden, until a restart. Found by reading, not reproduced (no Linux run here).
+`Window.screen` (vexelray-framework-shell) calls `w.fullscreen(!w.isFullscreen())` and then publishes
+`WindowFullScreen(key, w.isFullscreen())` at once. On Windows that is right: `Win32Window.fullscreen` sets its flag
+before it returns. On X11 it is not: `X11Window.fullscreen` only sends a `_NET_WM_STATE` request to the root, and its
+`fullscreen` flag changes later, when the window manager's `PropertyNotify` is read (`readState`). So the publish
+carries the state *before* the change, and each toggle after leaves the view one step behind the window: `View`'s
+`full`, and with it `Ui.fullScreen`'s title bar, is the inverse of what the window is. Two quick toggles before the
+reply also both read the old flag and both ask for the same change. Esc goes wrong with it: while the window is in fact
+full screen and the view thinks not, Esc closes Rasterware instead of leaving full screen. Nothing was done in
+Rasterware: a view can learn the window's state only from `WindowFullScreen`, so there is nothing to correct it from.
+*What the framework could do:* say `WindowFullScreen` when the window's state changes, not when the command is sent:
+on X11 from `readState`, on Windows as now, and also when the OS or the window manager changes it by itself (FN-14's
+gap, which is the same message missing). The toggle should flip what was last asked for, not a flag still waiting on
+its reply.

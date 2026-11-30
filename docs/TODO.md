@@ -72,6 +72,10 @@ The v0.2 port starts from the template, and Pix 0.1's features come back one sli
       `docs/decoder-worker.md`, FN-52). A playback that hangs is caught by the view (`View.watchHung`) and played
       again once; a one-off decode that hangs (a poster, a probe) still holds its job, and every read behind it, for good.
 
+- [ ] **Full screen on Linux falls out of step** with the title bar, and Esc then closes instead of leaving full
+      screen: the framework says the state before the window manager has changed it (FN-54). Once it is fixed, check
+      F11, the stage's double click and Esc on Linux, toggled quickly too.
+
 - [ ] **Sound files, the rest.** They are listed and play, with Space, the arrows, the volume and the seek track.
       Waiting on the stack: the seek track on Linux, whose ffmpeg-wrapper natives predate the length (vexelray-codec's
       TODO, *A track's length on Linux*); a cover in the stage and the filmstrip, which wants tags in `Track`. Not
