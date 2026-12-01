@@ -897,3 +897,29 @@ Rasterware: a view can learn the window's state only from `WindowFullScreen`, so
 on X11 from `readState`, on Windows as now, and also when the OS or the window manager changes it by itself (FN-14's
 gap, which is the same message missing). The toggle should flip what was last asked for, not a flag still waiting on
 its reply.
+
+## FN-55 · A click leaves a button focused, and the focused button then takes Space from the application 🔬
+
+Found 2026-12-01. Space is Rasterware's play and pause: a keymap action, `view.play`, claimed at `ClaimScope.GLOBAL`
+as every keymap action is. Click any button with the mouse (the bar's ▶, its zoom buttons) and Space stops pausing
+the video: it presses that button again instead. The cause, read from the code: every left press focuses the nearest
+focusable node (`InputDispatcher`, the press path, `setFocus(ancestorFocusable(hit), FocusCause.POINTER)`); `Button`,
+`IconButton`, `Check` and `Select` are focusable and claim Space (and Enter) at `ClaimScope.FOCUSED`; and
+`resolveClaim` lets the most specific scope win, so the button's FOCUSED Space outranks the application's GLOBAL one.
+Each part is right alone. Together, a pointer gesture silently changes what a key means, and the person cannot see why.
+
+What else was weighed, and why not. Reversing the precedence for one action (an application claim that outranks
+FOCUSED) would also take Space from a focused text field, and a field must keep every typed character; typed text
+goes by `charTyped`, not by claims, but a field's own key handling of Space would still lose. Turning off "Space
+presses the focused button" would break keyboard use: someone who Tabbed to a button expects Space to press it.
+`gui.focusable(button, false)` from the application would take its buttons off Tab as well. So nothing was done in
+Rasterware, and Space still loses to a clicked button.
+
+What the framework could do: let a focusable node decline focus from the pointer, and have the buttons decline it by
+default, as macOS buttons and its browsers do. A press on such a node (Button, IconButton, Check, Select's closed
+face; never a field) leaves focus where it was, while Tab and `Gui.focus` still reach it and Space and Enter still
+press it once it is focused from the keyboard. In the dispatcher that is one test where the press focuses, against a
+per-node flag beside `focusable` (say `gui.focusable(node, true).pointerFocus(node, false)`, or a `FocusCause` set the
+node accepts). Every application with a window-wide unmodified key (Space to play, a letter to tag) hits this the
+first time its person clicks a button; a test would click a button and then press a GLOBAL-claimed Space and check it
+ran. The `focus-ring.md` plan already tells POINTER focus from KEYBOARD focus, so the distinction exists.
