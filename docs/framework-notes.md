@@ -926,6 +926,15 @@ ran. The `focus-ring.md` plan already tells POINTER focus from KEYBOARD focus, s
 
 ## FN-56 · On Windows, presenting is always through DXGI, so a CPU Vulkan driver such as lavapipe cannot be used 🔬
 
+*Addressed upstream, 2026-12-02* (vexelray's `vexelray-os-windows`): `-Dvexelray.dxgi=false` turns DXGI off for a run,
+and Windows then presents through a Vulkan swapchain, as Linux does. A resize then draws nothing until it ends:
+`Win32Window` pulls no frame from its size-move loop once the loop is a resize or has changed the size, and the host
+loop's first frame after it rebuilds the swapchain once, at the final size (`ResizeHoldTest`). Rasterware runs on
+lavapipe with `-Dapp.jvmArgs=-Dvexelray.dxgi=false` and the environment below. One defect is left: on lavapipe, an
+automation `shot`, then a `resize`, then another `shot` ends the process, with nothing in the log and no crash file,
+four runs out of four. Two shots with no resize between them are fine, so are resizes with no shot before them, and the
+same script on the GPU with DXGI off passes. Not looked into past that.
+
 Found 2026-12-01, while trying to run Rasterware the way the Linux VM does, on Mesa's lavapipe (llvmpipe), to try it
 on a CPU renderer. lavapipe for Windows comes with MSYS2 (`pacman -S mingw-w64-ucrt-x86_64-mesa`, which puts
 `share/vulkan/icd.d/lvp_icd.x86_64.json` and `bin/vulkan_lvp.dll` under `C:\msys64\ucrt64`). With
