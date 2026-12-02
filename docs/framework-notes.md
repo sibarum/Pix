@@ -923,3 +923,31 @@ per-node flag beside `focusable` (say `gui.focusable(node, true).pointerFocus(no
 node accepts). Every application with a window-wide unmodified key (Space to play, a letter to tag) hits this the
 first time its person clicks a button; a test would click a button and then press a GLOBAL-claimed Space and check it
 ran. The `focus-ring.md` plan already tells POINTER focus from KEYBOARD focus, so the distinction exists.
+
+## FN-56 · On Windows, presenting is always through DXGI, so a CPU Vulkan driver such as lavapipe cannot be used 🔬
+
+Found 2026-12-01, while trying to run Rasterware the way the Linux VM does, on Mesa's lavapipe (llvmpipe), to try it
+on a CPU renderer. lavapipe for Windows comes with MSYS2 (`pacman -S mingw-w64-ucrt-x86_64-mesa`, which puts
+`share/vulkan/icd.d/lvp_icd.x86_64.json` and `bin/vulkan_lvp.dll` under `C:\msys64\ucrt64`). With
+`VK_DRIVER_FILES` naming that manifest and `C:\msys64\ucrt64\bin` added at the end of `PATH` (so `vulkan_lvp.dll` can
+load its LLVM libraries), the loader loads it, and device selection picks `llvmpipe (LLVM 22.1.8, 256 bits)`. Then
+the run stops before the window has a device:
+
+    Device extension VK_KHR_external_memory_win32 not supported by selected physical device or enabled layers.
+    IllegalStateException: VexelRay on Windows presents through dxgi, and llvmpipe (LLVM 22.1.8, 256 bits) cannot:
+      vkCreateDevice failed: VkResult -7
+
+`WindowsPlatform.presenter()` returns `"dxgi"` with no way to change it, and `GuiApp` asks for the presenter's device
+extensions when it makes the device. Its comment says there is deliberately no fallback: a device that cannot
+present through DXGI does not start. DXGI needs the device to share its images with Windows by handle, and lavapipe
+cannot. On Linux the platform names no presenter, so a Vulkan swapchain is used and lavapipe works. dzn on WARP, the
+other CPU path on Windows, gets past device creation but fails on its first frame (vexelray-gui's
+`docs/guides/no-native-vulkan.md`), so Windows has no CPU path that works. Nothing was done in Rasterware: the
+presenter is chosen inside the stack, before anything of the application runs.
+
+What it costs: the software-renderer runs the stack already does on Linux (vexelray-dist's VM tests, the llvmpipe
+timings in vexelray's TODO) cannot be repeated on the Windows machine where the work is done, and a Windows machine
+with no GPU Vulkan has no way in. What the framework could do: let a run ask for the Vulkan swapchain on Windows (a
+property such as `-Dvexelray.present=swapchain`, read once at startup), or fall back to the swapchain when the device
+cannot do what the presenter needs, and say which in the log line that now says `presenting through dxgi`. lavapipe
+supports `VK_KHR_win32_surface`, so with either change the setup above should run as it is; this has not been tried.
