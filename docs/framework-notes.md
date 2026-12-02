@@ -930,16 +930,23 @@ ran. The `focus-ring.md` plan already tells POINTER focus from KEYBOARD focus, s
 and Windows then presents through a Vulkan swapchain, as Linux does. A resize then draws nothing until it ends:
 `Win32Window` pulls no frame from its size-move loop once the loop is a resize or has changed the size, and the host
 loop's first frame after it rebuilds the swapchain once, at the final size (`ResizeHoldTest`). Rasterware runs on
-lavapipe with `-Dapp.jvmArgs=-Dvexelray.dxgi=false` and the environment below. One defect is left: on lavapipe, an
-automation `shot`, then a `resize`, then another `shot` ends the process, with nothing in the log and no crash file,
-four runs out of four. Two shots with no resize between them are fine, so are resizes with no shot before them, and the
-same script on the GPU with DXGI off passes. Not looked into past that.
+lavapipe with `-Dapp.jvmArgs=-Dvexelray.dxgi=false` and the environment below.
+
+**`C:\msys64\ucrt64\bin` goes first on `PATH`, not last.** With it last, an automation `shot`, then a `resize`, then
+another `shot` killed the process every time, with nothing in the log and no crash file: Windows' event log said heap
+corruption in `ntdll` (`0xc0000374`, and once `0xc0000005`). It was not the stack. Git for Windows puts its own
+`mingw64\bin` on `PATH`, with an older `libwinpthread-1.dll`, `libstdc++-6.dll` and `libgcc_s_seh-1.dll`, and with
+`ucrt64\bin` after it lavapipe loaded Git's `libwinpthread` instead of the one it was built with. The same mix is why
+the Khronos validation layer (`mingw-w64-ucrt-x86_64-vulkan-validation-layers`) at first would not load at all. With
+`ucrt64\bin` first, the same script passed every time (four runs, seven rebuilds of the capture pipeline at a new size),
+and under the validation layer it reported no error and no warning. The cost: `ucrt64\bin` also holds MSYS2's
+`vulkan-1.dll`, so the run uses MSYS2's Vulkan loader, not the system's.
 
 Found 2026-12-01, while trying to run Rasterware the way the Linux VM does, on Mesa's lavapipe (llvmpipe), to try it
 on a CPU renderer. lavapipe for Windows comes with MSYS2 (`pacman -S mingw-w64-ucrt-x86_64-mesa`, which puts
 `share/vulkan/icd.d/lvp_icd.x86_64.json` and `bin/vulkan_lvp.dll` under `C:\msys64\ucrt64`). With
-`VK_DRIVER_FILES` naming that manifest and `C:\msys64\ucrt64\bin` added at the end of `PATH` (so `vulkan_lvp.dll` can
-load its LLVM libraries), the loader loads it, and device selection picks `llvmpipe (LLVM 22.1.8, 256 bits)`. Then
+`VK_DRIVER_FILES` naming that manifest and `C:\msys64\ucrt64\bin` on `PATH` (so `vulkan_lvp.dll` can load its LLVM
+libraries; first, as above), the loader loads it, and device selection picks `llvmpipe (LLVM 22.1.8, 256 bits)`. Then
 the run stops before the window has a device:
 
     Device extension VK_KHR_external_memory_win32 not supported by selected physical device or enabled layers.
