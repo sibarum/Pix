@@ -967,3 +967,44 @@ with no GPU Vulkan has no way in. What the framework could do: let a run ask for
 property such as `-Dvexelray.present=swapchain`, read once at startup), or fall back to the swapchain when the device
 cannot do what the presenter needs, and say which in the log line that now says `presenting through dxgi`. lavapipe
 supports `VK_KHR_win32_surface`, so with either change the setup above should run as it is; this has not been tried.
+
+## FN-57 · Under simplified graphics, a title-bar menu could open blank and stay blank until the pointer moved 🔬
+
+*Fixed upstream 2026-12-04 in vexelray-gui `6ee976a0` (frame loop) and `4e5555ae` (Presence).* On the Linux VM (llvmpipe), opening a title-bar
+menu often showed the title lit as open and no menu under it, or the menu without its text and shortcuts, until a
+hover drew another frame. Edit was the worst: 9 openings in 30 by an automated probe. The probe never once caught it
+while taking a screenshot, because `shot` presents a fresh frame, and that frame was correct.
+
+The VM had `simplifiedGraphics=true` in `~/.vexelray/settings.properties`, the suite-wide store the slow-frames offer
+writes to (`SuiteGraphics`). So every VexelRay application there runs with motion reduced, and nothing animates: not
+the menus, not the About window. Rasterware's own `~/.pix/settings.properties` does not mention it. A machine that
+"has no animations" should be checked there first. Windows did not reproduce the bug because that machine does not
+have the setting.
+
+Two faults in the stack, each enough to blank the menu:
+
+1. **`Presence` ignored reduced motion.** `Fades` and `Transitions` read `KronoGui.paced`, which is zero while motion
+   is off, but `Presence` (which the shell's `WindowMotion` puts on the whole tree at 140 ms) did not. A menu shown
+   with `VISIBLE=true` was entered at presence 0 on a ramp that `KronoGui.ramp` shortens to one frame. A frame drawn
+   in the same pass as the edits that opened the menu was drawn with it at 0, which `TreeRenderer.walk` skips.
+   Fixed: `Presence.pacedFor` treats every enrolment as `Dur.ZERO` while motion is off, so a node shown is fully
+   present at once and a node hidden goes at once (test: `ReducedMotionTest.anEnrolledNodeArrivesAndGoesAtOnce`).
+2. **The pass where presence arrives at 1 owed no frame.** `Displacement.present` said only whether anything was
+   still arriving or leaving, and `Gui.update` drew only on that. The walk that wrote the final value found nothing
+   still moving, so it asked for no draw, and the last frame on screen was the one at 0. Fixed: `present` also says
+   whether it changed any node's presence or rise, `Gui.update` makes that owe a draw, and the flight recorder counts
+   it as `presence settled`. This one is not specific to reduced motion. With real motion, the same pass dropped the
+   last step of every arrival (for example 0.95 to 1); that has not been measured.
+
+Which openings broke depended on timing. A draw held for the frame-rate ceiling for one pass ran after the presence
+walk had reached 1 and showed the menu. A draw that ran in the same pass as the drain did not. A slow drain (40 to
+60 ms on llvmpipe for Edit, which rebuilds its rows on every opening) made the second case common.
+
+How it was found, for next time. Grab the window as the X server holds it (`XGetImage`), compare that with a `shot`,
+then read `frames since <mark>`, `why <frame>` and `rows --frame <n>` for the frames between them. A stale frame is
+one where the pass that applied the edits also drew (882 vertices, the page alone), and the next pass shows
+`draw skipped`. The scripts were `probe.py` and `xgrab.py` in a session scratchpad, and are not kept.
+
+Measured, with the suite setting in force: 9/30 stale before either fix, 0/30 with the frame-loop fix alone (32
+`presence settled` draws), and 0/30 with both (2). Not measured: real motion (`reducedMotion=false`), and the
+flicker during video playback reported alongside this bug.
