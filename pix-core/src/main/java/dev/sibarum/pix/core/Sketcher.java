@@ -20,7 +20,7 @@ import dev.vexelray.framework.api.Component;
 import dev.vexelray.framework.api.Subscribe;
 import dev.vexelray.framework.core.PickFile;
 import dev.vexelray.framework.core.Picked;
-import dev.vexelray.framework.core.Timer;
+import dev.vexelray.runtime.core.Timer;
 import dev.vexelray.gui.core.Feed;
 import dev.vexelray.gui.core.ImageSdg;
 import sibarum.atchung.Sender;

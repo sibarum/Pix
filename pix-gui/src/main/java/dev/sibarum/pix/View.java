@@ -53,7 +53,7 @@ import dev.vexelray.framework.api.Draw;
 import dev.vexelray.framework.api.Subscribe;
 import dev.vexelray.framework.core.CloseRequested;
 import dev.vexelray.framework.core.ThemeShifted;
-import dev.vexelray.framework.core.Timer;
+import dev.vexelray.runtime.core.Timer;
 import dev.vexelray.framework.core.WindowCommand;
 import dev.vexelray.framework.core.WindowFullScreen;
 import dev.vexelray.gui.core.Drawn;

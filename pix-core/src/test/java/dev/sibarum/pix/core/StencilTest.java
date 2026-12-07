@@ -9,7 +9,7 @@ import dev.sibarum.pix.core.Messages.Sizing;
 import dev.sibarum.pix.core.Messages.Sketched;
 import dev.sibarum.pix.core.Messages.Unit;
 import dev.vexelray.framework.core.PickFile;
-import dev.vexelray.framework.core.Timer;
+import dev.vexelray.runtime.core.Timer;
 import dev.vexelray.gui.core.Feed;
 import org.junit.jupiter.api.Test;
 import sibarum.atchung.Atchung;

@@ -10,7 +10,7 @@ import dev.sibarum.pix.core.Messages.Unit;
 import dev.sibarum.pix.core.Messages.WriteSdg;
 import dev.vexelray.framework.core.PickFile;
 import dev.vexelray.framework.core.Picked;
-import dev.vexelray.framework.core.Timer;
+import dev.vexelray.runtime.core.Timer;
 import dev.sibarum.pix.core.Messages.Brush;
 import dev.sibarum.pix.core.Messages.Dab;
 import dev.sibarum.pix.core.Messages.PickBackdrop;
