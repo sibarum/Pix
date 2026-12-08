@@ -1,6 +1,6 @@
 package dev.sibarum.pix.core;
 
-import dev.vexelray.framework.api.Configuration;
+import dev.vexelray.runtime.api.Configuration;
 
 /**
  * What this module is made of: the {@link Viewer}, the {@link Sketcher}, and the jobs that touch the disk.

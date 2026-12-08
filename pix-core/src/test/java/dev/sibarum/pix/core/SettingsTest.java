@@ -15,7 +15,7 @@ import dev.sibarum.pix.core.Messages.Thumb;
 import dev.vexelray.framework.core.CloseRequested;
 import dev.vexelray.framework.core.WindowOpened;
 import dev.vexelray.gui.core.Feed;
-import dev.vexelray.gui.core.app.Settings;
+import dev.vexelray.runtime.home.Settings;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

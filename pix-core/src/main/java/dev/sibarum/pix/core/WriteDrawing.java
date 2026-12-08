@@ -3,7 +3,7 @@ package dev.sibarum.pix.core;
 import dev.sibarum.pix.core.Messages.SdgWritten;
 import dev.sibarum.pix.core.Messages.WriteSdg;
 import dev.vexelray.fields.sdg.SdgFile;
-import dev.vexelray.framework.api.Job;
+import dev.vexelray.runtime.api.Job;
 
 import java.io.IOException;
 import java.nio.file.Path;

@@ -5,7 +5,7 @@ import dev.sibarum.pix.core.Messages.ReadBackdrop;
 import dev.vexelray.codec.image.Decoded;
 import dev.vexelray.codec.image.Picture;
 import dev.vexelray.codec.image.Pictures;
-import dev.vexelray.framework.api.Job;
+import dev.vexelray.runtime.api.Job;
 
 import java.util.Optional;
 

@@ -4,7 +4,7 @@ import dev.sibarum.pix.core.Messages.WriteRoles;
 import dev.sibarum.pix.core.Messages.Written;
 import dev.vexelray.fields.sdg.Sdg;
 import dev.vexelray.fields.sdg.SdgFile;
-import dev.vexelray.framework.api.Job;
+import dev.vexelray.runtime.api.Job;
 
 import java.io.IOException;
 import java.util.ArrayList;

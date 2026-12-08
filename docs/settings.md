@@ -10,7 +10,7 @@ from the proposal in the building, both below: the settings are read by a job of
 
 ## What it holds
 
-Kept in the framework's store (`dev.vexelray.gui.core.app.Settings`, the user's `settings.properties`), changed at
+Kept in the framework's store (`dev.vexelray.runtime.home.Settings`, the user's `settings.properties`), changed at
 once, with no OK: closing the window keeps everything.
 
 | Setting | Values | Where it is changed | Takes effect |

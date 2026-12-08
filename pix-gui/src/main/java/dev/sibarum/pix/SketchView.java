@@ -10,8 +10,8 @@ import dev.sibarum.pix.core.Messages.SdgWritten;
 import dev.sibarum.pix.core.Messages.Sizing;
 import dev.sibarum.pix.core.Messages.Sketched;
 import dev.sibarum.pix.core.Messages.Unit;
-import dev.vexelray.framework.api.Subscribe;
-import dev.vexelray.framework.api.View;
+import dev.vexelray.runtime.api.Subscribe;
+import dev.vexelray.runtime.api.View;
 import dev.vexelray.gui.core.Feed;
 import dev.vexelray.gui.core.NodeEvent;
 import dev.vexelray.gui.core.input.DragEvent;
@@ -19,6 +19,7 @@ import dev.vexelray.gui.widget.Button;
 import dev.vexelray.gui.widget.Segment;
 import dev.vexelray.gui.widget.Slider;
 import sibarum.atchung.Sender;
+import dev.vexelray.framework.api.InWindow;
 
 /**
  * The SDG editor's view (docs/sdg-editor.md): the field the {@code Sketcher} made, shown fitted to the stage over the
@@ -29,7 +30,7 @@ import sibarum.atchung.Sender;
  * what a dab does is the {@code Sketcher}'s. It holds the feeds it shows, the field's and the picture's, and closes each
  * when the next arrives; and the brush, which is what the person set and nothing else.
  */
-@View(window = SketchWindow.KEY)
+@View @InWindow(SketchWindow.KEY)
 final class SketchView {
 
     private final SketchWindow page;

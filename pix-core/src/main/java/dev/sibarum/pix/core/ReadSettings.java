@@ -2,8 +2,8 @@ package dev.sibarum.pix.core;
 
 import dev.sibarum.pix.core.Messages.PrefsRead;
 import dev.sibarum.pix.core.Messages.ReadPrefs;
-import dev.vexelray.framework.api.Job;
-import dev.vexelray.gui.core.app.Settings;
+import dev.vexelray.runtime.api.Job;
+import dev.vexelray.runtime.home.Settings;
 
 /**
  * Read the settings, on the offload lane: a job, because the store is a file and a viewer's step may not ask it

@@ -5,7 +5,7 @@ import dev.sibarum.pix.core.Messages.Traced;
 import dev.vexelray.fields.art.Raster;
 import dev.vexelray.fields.sdg.Sdg;
 import dev.vexelray.fields.sdg.SdgFile;
-import dev.vexelray.framework.api.Job;
+import dev.vexelray.runtime.api.Job;
 import dev.vexelray.gui.core.ImageSdg;
 
 import java.nio.charset.StandardCharsets;

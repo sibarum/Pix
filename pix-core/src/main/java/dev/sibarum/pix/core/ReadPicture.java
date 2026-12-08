@@ -14,7 +14,7 @@ import dev.vexelray.codec.image.Resample;
 import dev.vexelray.codec.image.gui.Player;
 import dev.vexelray.codec.video.VideoFile;
 import dev.vexelray.codec.video.Videos;
-import dev.vexelray.framework.api.Job;
+import dev.vexelray.runtime.api.Job;
 import dev.vexelray.gui.core.Feed;
 import dev.vexelray.gui.core.Feeds;
 import dev.vexelray.vulkan.present.MipChain;

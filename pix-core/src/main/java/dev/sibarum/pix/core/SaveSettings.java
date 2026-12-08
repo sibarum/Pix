@@ -2,8 +2,8 @@ package dev.sibarum.pix.core;
 
 import dev.sibarum.pix.core.Messages.PrefsSaved;
 import dev.sibarum.pix.core.Messages.SavePrefs;
-import dev.vexelray.framework.api.Job;
-import dev.vexelray.gui.core.app.Settings;
+import dev.vexelray.runtime.api.Job;
+import dev.vexelray.runtime.home.Settings;
 import sibarum.probe.Log;
 
 import java.io.UncheckedIOException;

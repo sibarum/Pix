@@ -4,7 +4,7 @@ import dev.sibarum.pix.core.Messages.ReadThumb;
 import dev.sibarum.pix.core.Messages.Thumbnailed;
 import dev.vexelray.codec.image.Pictures;
 import dev.vexelray.codec.video.Videos;
-import dev.vexelray.framework.api.Job;
+import dev.vexelray.runtime.api.Job;
 
 /**
  * Read only a picture's thumbnail, for a filmstrip cell whose picture is not read whole: decoded at

@@ -4,7 +4,7 @@ import dev.sibarum.pix.core.Messages.CreateSdg;
 import dev.sibarum.pix.core.Messages.EditMode;
 import dev.sibarum.pix.core.Messages.Sizing;
 import dev.sibarum.pix.core.Messages.Unit;
-import dev.vexelray.framework.api.Subscribe;
+import dev.vexelray.runtime.api.Subscribe;
 import dev.vexelray.framework.core.WindowCommand;
 import dev.vexelray.gui.core.input.Shortcut;
 import dev.vexelray.gui.keymap.Keymap;
@@ -23,7 +23,7 @@ import sibarum.tactroller.api.Modifier;
  * <p>It decides nothing about the field: what a size makes, and whether it can be made, is {@link Sizing}'s. A view of
  * its own, keeping to its own widgets by their address, as MainFrame's Open window's is.
  */
-@dev.vexelray.framework.api.View
+@dev.vexelray.runtime.api.View
 final class NewSdgView {
 
     /** The keymap's id for New SDG…, which the menu's line names so it says the chord the person has for it. */

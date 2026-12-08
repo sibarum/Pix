@@ -1,7 +1,7 @@
 package dev.sibarum.pix.core;
 
 import dev.sibarum.pix.core.Messages.Preferences;
-import dev.vexelray.gui.core.app.Settings;
+import dev.vexelray.runtime.home.Settings;
 
 /**
  * The settings as the store keeps them (docs/settings.md): read by {@link ReadSettings} and written by

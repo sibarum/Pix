@@ -4,7 +4,7 @@ import dev.sibarum.pix.core.Decoding;
 import dev.sibarum.pix.core.Messages.ChangePrefs;
 import dev.sibarum.pix.core.Messages.Prefs;
 import dev.sibarum.pix.core.Messages.PrefsSaved;
-import dev.vexelray.framework.api.Subscribe;
+import dev.vexelray.runtime.api.Subscribe;
 import dev.vexelray.framework.core.WindowCommand;
 import dev.vexelray.gui.core.input.Shortcut;
 import dev.vexelray.gui.keymap.Keymap;
@@ -23,7 +23,7 @@ import sibarum.tactroller.api.Modifier;
  * {@link Prefs} is what the window then shows. A view of its own, keeping to its own widgets by their address, as
  * MainFrame's Settings window's is.
  */
-@dev.vexelray.framework.api.View
+@dev.vexelray.runtime.api.View
 final class SettingsView {
 
     /** The keymap's id for Settings…, which the menu's line names so it says the chord the person has for it. */

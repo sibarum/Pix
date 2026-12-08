@@ -10,7 +10,7 @@ import dev.vexelray.fields.art.Svg;
 import dev.vexelray.fields.sdg.Png;
 import dev.vexelray.fields.sdg.Sdg;
 import dev.vexelray.fields.sdg.SdgFile;
-import dev.vexelray.framework.api.Job;
+import dev.vexelray.runtime.api.Job;
 
 import java.io.IOException;
 import java.nio.file.Files;

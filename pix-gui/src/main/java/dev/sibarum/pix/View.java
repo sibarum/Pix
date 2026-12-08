@@ -50,7 +50,7 @@ import dev.vexelray.codec.audio.Track;
 import dev.vexelray.codec.image.gui.Player;
 import dev.vexelray.codec.video.Footage;
 import dev.vexelray.framework.api.Draw;
-import dev.vexelray.framework.api.Subscribe;
+import dev.vexelray.runtime.api.Subscribe;
 import dev.vexelray.framework.core.CloseRequested;
 import dev.vexelray.framework.core.ThemeShifted;
 import dev.vexelray.runtime.core.Timer;
@@ -143,7 +143,7 @@ import java.util.Set;
  * on it, which holds them. Drawn by the asked half beside the lens, so nothing runs while the pointer rests until the
  * moment the fade starts. Keep shown holds them and moves the bar off the picture.
  */
-@dev.vexelray.framework.api.View
+@dev.vexelray.runtime.api.View
 final class View {
 
     /**
