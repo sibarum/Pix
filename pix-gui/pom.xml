@@ -463,6 +463,20 @@
                         <artifactId>native-maven-plugin</artifactId>
                         <extensions>true</extensions>
                     </plugin>
+                    <!-- Opens the executable and fails if its icon, the one Explorer shows, is not the one drawn in
+                         src/main/rc. After native-maven-plugin, which makes the executable in the same phase. -->
+                    <plugin>
+                        <groupId>dev.vexelray.gui</groupId>
+                        <artifactId>vexelray-gui-icons-maven-plugin</artifactId>
+                        <version>${vexelray-gui.version}</version>
+                        <executions>
+                            <execution>
+                                <id>check-exe</id>
+                                <goals><goal>check-exe</goal></goals>
+                                <configuration><icon>pix</icon></configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
                 </plugins>
             </build>
         </profile>
@@ -490,6 +504,20 @@
                         <groupId>org.graalvm.buildtools</groupId>
                         <artifactId>native-maven-plugin</artifactId>
                         <extensions>true</extensions>
+                    </plugin>
+                    <!-- Opens the executable and fails if its icon, the one Explorer shows, is not the one drawn in
+                         src/main/rc. After native-maven-plugin, which makes the executable in the same phase. -->
+                    <plugin>
+                        <groupId>dev.vexelray.gui</groupId>
+                        <artifactId>vexelray-gui-icons-maven-plugin</artifactId>
+                        <version>${vexelray-gui.version}</version>
+                        <executions>
+                            <execution>
+                                <id>check-exe</id>
+                                <goals><goal>check-exe</goal></goals>
+                                <configuration><icon>pix</icon></configuration>
+                            </execution>
+                        </executions>
                     </plugin>
                 </plugins>
             </build>
